@@ -1098,6 +1098,9 @@ class DrcFile(DrcEntry):
         bCopied = False
         bSameFiles = False
 
+        def toDrcFile(p):
+            return privLib._weakFile(p) if bDryRun else privLib.getEntry(p)
+
         if osp.exists(sPrivFilePath):
 
             if existing == "":
@@ -1131,7 +1134,7 @@ class DrcFile(DrcEntry):
             if existing == 'abort':
                 return None, bCopied
             elif existing == 'keep':
-                return privLib.getEntry(sPrivFilePath), bCopied
+                return toDrcFile(sPrivFilePath), bCopied
             elif existing == 'choose':
                 if hostApp() and qtGuiApp():
                     privFile = self.choosePrivateFileToEdit()
@@ -1151,7 +1154,7 @@ class DrcFile(DrcEntry):
             # logMsg('\nCoping "{0}" \n\t to: "{1}"'.format(sPubFilePath, sPrivFilePath))
             _, bCopied = copyFile(sPubFilePath, sPrivFilePath, **kwargs)
 
-        return privLib.getEntry(sPrivFilePath), bCopied
+        return toDrcFile(sPrivFilePath), bCopied
 
     def choosePrivateFileToEdit(self):
 
@@ -1342,7 +1345,7 @@ class DrcFile(DrcEntry):
 
         bDiffers, sSrcChecksum = self.differsFrom(sSrcFilePath)
         if not bDiffers:
-            logMsg("Skipping {0} increment: Files are identical.".format(self))
+            logMsg("Skipping version of {0}: Same file.".format(self))
             return newVersFile, sgVersion
 
         # first, get all needed infos from user or inputs

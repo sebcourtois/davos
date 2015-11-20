@@ -147,11 +147,11 @@ class DrcDb(object):
         if numIds > 3260:#TODO: remove when ids limit fixed in Damas
             #print numIds
             recs = []
-            dbcon = self._dbconn
+            dbconn = self._dbconn
             for chunkIt in chunkate(ids, 3260):
                 subIds = tuple(chunkIt)
                 #print len(subIds)
-                recs.extend(dbcon.read(subIds))
+                recs.extend(dbconn.read(subIds))
         else:
             recs = self._dbconn.read(ids)
             if recs is None:
@@ -161,9 +161,19 @@ class DrcDb(object):
 
     def _update(self, ids, data):
 
-        recs = self._dbconn.update(ids, data)
-        if recs is None:
-            raise DbUpdateError('Failed to update ids: \n\n{}'.format(ids))
+        numIds = len(ids)
+        if numIds > 500:#TODO: remove when ids limit fixed in Damas
+            #print numIds
+            recs = []
+            dbconn = self._dbconn
+            for chunkIt in chunkate(ids, 500):
+                subIds = tuple(chunkIt)
+                print "updating", len(subIds), "dbnodes"
+                recs.extend(dbconn.update(subIds, data))
+        else:
+            recs = self._dbconn.update(ids, data)
+            if recs is None:
+                raise DbUpdateError('Failed to update ids: \n\n{}'.format(ids))
 
         return recs
 

@@ -12,7 +12,7 @@ from PySide import QtGui
 from PySide.QtGui import QTreeWidgetItem, QTreeWidgetItemIterator
 from PySide.QtCore import Qt
 
-from pytd.util.fsutils import pathNorm, pathSplitDirs, pathJoin
+from pytd.util.fsutils import pathJoin
 from pytd.util.sysutils import toStr, qtGuiApp, argToTuple, timer
 from davos.core.damproject import DamProject
 from davos.core.damtypes import DamAsset, DamShot
@@ -232,140 +232,6 @@ def loadTreeItem(parent, sItemPath, sTextList, flags=None, userData=None, **kwar
         item.setData(0, Qt.UserRole, userData)
 
     return item
-
-def launch_old(entityType="", dryRun=True, project="", dialogParent=None):
-
-    global TREE_ITEM_DCT
-    TREE_ITEM_DCT = {}
-
-    app = qtGuiApp()
-    if not app:
-        app = QtGui.QApplication(sys.argv)
-
-    sProject = os.environ["DAVOS_INIT_PROJECT"] if not project else project
-    proj = DamProject(sProject)
-    print sProject.center(80, "-")
-
-    dlg = QuickTreeDialog(dialogParent)
-    treeWdg = dlg.treeWidget
-    treeWdg.setHeaderLabels(("Entity Name", "Infos"))
-
-    dlg.show()
-
-    missingPathItems = listMissingPathItems(proj, entityType)
-
-    badEntityItems = []
-    for damEntity, sMissingPaths in missingPathItems:
-
-        if isinstance(damEntity, basestring):
-            badEntityItems.append((damEntity, sMissingPaths))
-            continue
-
-        drcLib = proj.getLibrary("public", damEntity.libraryName)
-        sLibPath = drcLib.absPath()
-        sEntityTitle = damEntity.sgEntityType + 's'
-
-        sEntityPath = damEntity.getPath("public")
-        sEntityPath = re.sub("^" + sLibPath, sEntityTitle, sEntityPath)
-        sEntityPathDirs = pathSplitDirs(sEntityPath)
-
-        for sAbsPath in sMissingPaths:
-
-            sTreePath = re.sub("^" + sLibPath, sEntityTitle, sAbsPath)
-
-            sParentPath, sFilename = osp.split(pathNorm(sTreePath))
-            parentItem = TREE_ITEM_DCT.get(sParentPath)
-            if not parentItem:
-                sDirList = pathSplitDirs(sParentPath)
-                curParentItem = treeWdg
-                for i, sDirName in enumerate(sDirList):
-                    if i == 0:
-                        sItemPath = sDirName
-                    else:
-                        sItemPath = pathJoin(*sDirList[:i + 1])
-
-                    item = TREE_ITEM_DCT.get(sItemPath)
-                    if not item:
-                        flags = None
-                        if sItemPath.startswith(sEntityPath):
-                            if len(pathSplitDirs(sItemPath)) > len(sEntityPathDirs):
-                                flags = Qt.NoItemFlags
-
-                        userData = None
-                        if sItemPath == sEntityPath:
-                            userData = damEntity
-
-                        item = loadTreeItem(curParentItem, sItemPath, [sDirName],
-                                            flags=flags, userData=userData)
-
-                    curParentItem = item
-
-                parentItem = curParentItem
-
-            flags = None
-            if sTreePath.startswith(sEntityPath):
-                if len(pathSplitDirs(sTreePath)) > len(sEntityPathDirs):
-                    flags = Qt.NoItemFlags
-
-            userData = None
-            if sTreePath == sEntityPath:
-                userData = damEntity
-
-            loadTreeItem(parentItem, sTreePath, [sFilename], flags=flags, userData=userData)
-
-
-    if badEntityItems:
-
-        errorsItem = loadTreeItem(None, "Errors", ["ERRORS"])
-        treeWdg.insertTopLevelItem(0, errorsItem)
-
-        for sEntityName, sError in badEntityItems:
-            loadTreeItem(errorsItem, sEntityName, [sEntityName, sError],
-                         checkable=False)
-
-    for i in xrange(treeWdg.topLevelItemCount()):
-        treeWdg.topLevelItem(i).setExpanded(True)
-
-    while True:
-
-        bOk = dlg.exec_()
-        if not bOk:
-            return
-
-        bApply = False
-
-        flags = (QTreeWidgetItemIterator.Checked | QTreeWidgetItemIterator.Enabled)
-        treeIter = QTreeWidgetItemIterator(treeWdg, flags)
-        damEntities = tuple(it.value().data(0, Qt.UserRole) for it in treeIter)
-        damAssets = tuple(e for e in damEntities if isinstance(e, DamAsset))
-        damShots = tuple(e for e in damEntities if isinstance(e, DamShot))
-        if damAssets or damShots:
-
-            sMsg = "Create directories and files for:\n"
-            if damAssets:
-                sMsg += "\n     - {} Assets".format(len(damAssets))
-
-            if damShots:
-                sMsg += "\n     - {} Shots".format(len(damShots))
-
-            sConfirm = confirmDialog(title="WARNING !",
-                                     message=sMsg,
-                                     button=("Yes", "No"),
-                                     defaultButton="No",
-                                     cancelButton="No",
-                                     dismissString="No",
-                                     icon="warning",
-                                    )
-
-            if sConfirm == "Yes":
-                bApply = True
-                break
-
-    if bApply:
-        for damEntity in damEntities:
-            if not damEntity:
-                continue
-            damEntity.createDirsAndFiles(dryRun=dryRun)
 
 def createFromCsv(sEntityType, sCsvFilePath, project="", **kwargs):
 

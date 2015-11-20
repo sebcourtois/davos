@@ -294,14 +294,15 @@ class DrcEntry(DrcMetaObject):
             newData = {} if data is None else data.copy()
             newData.update({"file":self.dbPath()})
 
-            try:
-                sRuleList, _ = self.inheritedSyncRules()
-                syncData = self._evalSyncRules(sRuleList)
-                newData.update((k, v) for k, v in syncData.iteritems()
-                                    if (k not in newData) or (v is not None))
-            except Exception, err:
-                sMsg = "<createDbNode> {} could not inherit sync data: ".format(self)
-                logMsg(sMsg + toStr(err), warning=True)
+            if kwargs.get("syncRules", True):
+                try:
+                    sRuleList, _ = self.inheritedSyncRules()
+                    syncData = self._evalSyncRules(sRuleList)
+                    newData.update((k, v) for k, v in syncData.iteritems()
+                                        if (k not in newData) or (v is not None))
+                except Exception, err:
+                    sMsg = "<createDbNode> {} could not inherit sync data: ".format(self)
+                    logMsg(sMsg + toStr(err), warning=True)
 
             #print "creating DbNode:", data
             dbnode = self.library._db.createNode(newData)
@@ -513,12 +514,13 @@ class DrcEntry(DrcMetaObject):
                 bCached = False
 
             if not dbNode:
-                dbNode, _ = drcFile.createDbNode(data=prunedData, check=False)
+                dbNode, _ = drcFile.createDbNode(data=prunedData, check=False,
+                                                 syncRules=False)
                 numCreated += 1
                 print "created    ", sDbPath
             else:
                 toUpdateNodes.append(dbNode)
-                #print "updated    ", sDbPath
+                print "updated    ", sDbPath
 
             if not bCached:
                 drcFile._cacheDbNode(dbNode, refresh=False)

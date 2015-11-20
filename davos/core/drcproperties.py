@@ -76,7 +76,7 @@ DrcEntryProperties = (
     'reader':'lastModified()',
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Modif. Date',
+    'uiDisplay':'File Modif. Date',
     'uiCategory':None,
     }
 ),
@@ -182,7 +182,7 @@ DrcFileProperties = [
     'copyable':True,
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Version Date',
+    'uiDisplay':'Publish Date',
     'uiCategory':'04_Version',
     }
 ),

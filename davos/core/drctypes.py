@@ -353,12 +353,12 @@ class DrcEntry(DrcMetaObject):
             self.refresh(simple=True)
 
     #@timer
-    def loadChildDbNodes(self):
+    def loadChildDbNodes(self, recursive=False):
 
         library = self.library
         cachedDbNodes = library._cachedDbNodes
 
-        for dbnode in self.listChildDbNodes():
+        for dbnode in self.listChildDbNodes(recursive=recursive):
 
             sDbPath = dbnode.getField("file")
 

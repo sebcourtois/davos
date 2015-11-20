@@ -105,8 +105,12 @@ class DamEntity(object):
 
     def createDirsAndFiles(self, sSpace="public", log=True, **kwargs):
 
+        bDbNode = kwargs.pop("withDbNode", True)
         bDryRun = kwargs.pop("dryRun", True)
         sEntityName = self.name
+
+        proj = self.project
+        library = proj.getLibrary(sSpace, self.__class__.libraryName)
 
         cls = self.__class__
         cls.assertNameParts(cls.getNameParts(sEntityName))
@@ -118,13 +122,17 @@ class DamEntity(object):
 
         sDestPathList = []
 
-        bCheckIfExists = True
+        bEntityDirFound = True
         sEntityDirPath = self.getPath(sSpace)
         if not osp.exists(sEntityDirPath):
-            bCheckIfExists = False
+            bEntityDirFound = False
             if not bDryRun:
                 os.makedirs(sEntityDirPath)
             sDestPathList.append(sEntityDirPath)
+
+        if (not bDryRun) and bEntityDirFound:
+            entityDir = proj.entryFromPath(sEntityDirPath, library=library)
+            entityDir.loadChildDbNodes(recursive=True)
 
         sSrcPathIter = iterPaths(sTemplatePath, ignoreFiles=ignorePatterns("*.db", ".*"))
         for sSrcPath in sSrcPathIter:
@@ -132,7 +140,7 @@ class DamEntity(object):
             sDestPath = (sSrcPath.replace(sTemplatePath, sEntityDirPath)
                          .format(**vars(self)))
 
-            bExists = osp.exists(sDestPath) if bCheckIfExists else False
+            bExists = osp.exists(sDestPath) if bEntityDirFound else False
             if not bExists:
 
                 sDestPathList.append(sDestPath)
@@ -145,6 +153,12 @@ class DamEntity(object):
                         if not osp.exists(sDirPath):
                             os.makedirs(sDirPath)
                         copyFile(sSrcPath, sDestPath, dry_run=bDryRun)
+
+#                        if bDbNode:
+#                            drcFile = proj.entryFromPath(sDestPath, library=library,
+#                                                         dbNode=False)
+#                            if drcFile:
+#                                drcFile.createDbNode()
 
         if log and sDestPathList:
             sAction = "Creating" if not bDryRun else "Missing"

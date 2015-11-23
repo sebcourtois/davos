@@ -541,11 +541,13 @@ class DrcEntry(DrcMetaObject):
 
         sExcludePaths = []
 
+        library = self.library
+
         ruledNodes = self.listChildDbNodes("sync_rules:/.+/", recursive=True)
         if ruledNodes:
 
             for n in ruledNodes:
-                ruledEntry = self.library.entryFromDbPath(n.file, dbNode=False)
+                ruledEntry = library.entryFromDbPath(n.file, dbNode=False)
                 if not ruledEntry:
                     continue
 
@@ -861,12 +863,6 @@ class DrcFile(DrcEntry):
 
         DrcEntry.loadData(self, fileInfo, **kwargs)
 
-#        dbNode = self._dbnode
-#        if not (dbNode and dbNode.hasField("version")):
-#            v = versionFromName(self.name)
-#            if v is None:
-#                v = self.latestBackupVersion()
-#            self.currentVersion = v
 
     def versionFromName(self):
         return versionFromName(self.name)
@@ -958,7 +954,7 @@ class DrcFile(DrcEntry):
     def isUpToDate(self, refresh=True):
 
         if refresh:
-            self.refresh()
+            self.refresh(simple=True)
 
         if not self.currentVersion:
             return True
@@ -973,7 +969,6 @@ class DrcFile(DrcEntry):
                 return True
 
         else:
-
             iDbVers = self.currentVersion
             versionFile = self.getLatestBackupFile()
             iFsVers = versionFromName(versionFile.name) if versionFile else 0
@@ -1253,21 +1248,16 @@ class DrcFile(DrcEntry):
         privDir = pubDir.getHomonym("private", **kwargs)
         return privDir
 
-    def latestBackupVersion(self):
-        backupFile = self.getLatestBackupFile()
-        return versionFromName(backupFile.name) if backupFile else 0
-
     def getLatestBackupFile(self):
 
         backupDir = self.getBackupDir()
         if not backupDir:
             return None
 
-        sNameFilter = pathSuffixed(self.name, '*')
+        sNameFilter = pathSuffixed(self.name, '-v', '*')
         sEntryList = backupDir._qdir.entryList((sNameFilter,),
                                                filters=QDir.Files,
                                                sort=(QDir.Name | QDir.Reversed))
-
         if not sEntryList:
             return None
 
@@ -1684,14 +1674,24 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         #print getCaller(), "ensureLocked"
 
+        sAbsPath = self.absPath()
+        try:
+            os.rename(sAbsPath, sAbsPath)
+        except OSError as e:
+            if e.errno == 13: #errno.EACCES
+                raise RuntimeError(u"File locked by another process: '{}'"
+                                   .format(sAbsPath))
+            else:
+                raise
+
         sLockOwner = self.getLockOwner()
         if not autoLock:
             if not sLockOwner:
-                msg = u'"{0}" is not locked !'.format(self.name)
-                raise RuntimeError(msg)
+                sMsg = u'"{0}" is not locked !'.format(self.name)
+                raise RuntimeError(sMsg)
 
         if not self.setLocked(True, owner=sLockOwner):
-            raise RuntimeError("Could not lock the file !")
+            raise RuntimeError(u"Could not lock the file !")
 
         return sLockOwner
 

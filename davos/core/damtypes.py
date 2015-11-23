@@ -105,7 +105,7 @@ class DamEntity(object):
 
     def createDirsAndFiles(self, sSpace="public", log=True, **kwargs):
 
-        bDbNode = kwargs.pop("withDbNode", True)
+        bDbNodes = kwargs.pop("andDbNodes", True)
         bDryRun = kwargs.pop("dryRun", True)
         sEntityName = self.name
 
@@ -122,15 +122,15 @@ class DamEntity(object):
 
         sDestPathList = []
 
-        bEntityDirFound = True
+        bNewEntity = False
         sEntityDirPath = self.getPath(sSpace)
         if not osp.exists(sEntityDirPath):
-            bEntityDirFound = False
+            bNewEntity = True
             if not bDryRun:
                 os.makedirs(sEntityDirPath)
             sDestPathList.append(sEntityDirPath)
 
-        if (not bDryRun) and bEntityDirFound:
+        if bDbNodes and (not bDryRun):
             entityDir = proj.entryFromPath(sEntityDirPath, library=library)
             entityDir.loadChildDbNodes(recursive=True)
 
@@ -140,21 +140,25 @@ class DamEntity(object):
             sDestPath = (sSrcPath.replace(sTemplatePath, sEntityDirPath)
                          .format(**vars(self)))
 
-            bExists = osp.exists(sDestPath) if bEntityDirFound else False
+            bExists = False if bNewEntity else osp.exists(sDestPath)
             if not bExists:
+
+#                dbNode = self
 
                 sDestPathList.append(sDestPath)
 
                 if not bDryRun:
+
                     if sDestPath.endswith("/"):
                         os.makedirs(pathNorm(sDestPath))
                     else:
                         sDirPath = osp.dirname(sDestPath)
                         if not osp.exists(sDirPath):
                             os.makedirs(sDirPath)
+
                         copyFile(sSrcPath, sDestPath, dry_run=bDryRun)
 
-#                        if bDbNode:
+#                        if bDbNodes:
 #                            drcFile = proj.entryFromPath(sDestPath, library=library,
 #                                                         dbNode=False)
 #                            if drcFile:

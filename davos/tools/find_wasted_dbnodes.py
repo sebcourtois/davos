@@ -64,3 +64,7 @@ def launch(bDryRun=True, project="", **kwargs):
             for n, _ in wastedNodes:
                 print "deleting", n
                 n.delete()
+
+            proj = None
+            wastedNodes = None
+            dbNodeList = None

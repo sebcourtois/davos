@@ -33,21 +33,56 @@ class TreeItem(QTreeWidgetItem):
 def iterMissingPathItems(proj, sEntityType, sgEntityList):
 
     if sEntityType == "asset":
-        entityCls = DamAsset
+        EntityCls = DamAsset
     elif sEntityType == "shot":
-        entityCls = DamShot
+        EntityCls = DamShot
     else:
         raise ValueError("Invalid entity type: '{}'.".format(sEntityType))
 
-    for sgEntity in sgEntityList:
+    library = proj.getLibrary("public", EntityCls.libraryName)
+
+    sDbPathList = library.listChildDbNodes(recursive=True, noVersions=True,
+                                           asDict=True, keyField="file").keys()
+
+    absToDbPath = library.absToDbPath
+    def pathInDb(sAbsPath):
+        bFound = True
+        sDbPath = absToDbPath(sAbsPath)
+        try:
+            sDbPathList.remove(sDbPath)
+        except ValueError:
+            bFound = False
+
+        print len(sDbPathList)
+
+        return bFound
+
+    numEntity = len(sgEntityList)
+    for i, sgEntity in enumerate(sgEntityList):
 
         sEntityName = sgEntity["code"]
         damEntity = None
         sMissingPathList = []
 
+        print "{}/{} - {}".format(i + 1, numEntity, sEntityName)
+
         try:
-            damEntity = entityCls(proj, name=sEntityName)
-            sMissingPathList = damEntity.createDirsAndFiles(dryRun=True, log=False)
+            damEntity = EntityCls(proj, name=sEntityName)
+            sMissingPathList = damEntity.createDirsAndFiles(dryRun=True, log=False,
+                                                            checkDb=False)
+            bNoDbError = True
+            if bNoDbError:
+                sMissingPathList = list(p for p in sMissingPathList
+                                         if not pathInDb(p))
+            else:
+                sPathInDbList = list(p for p in sMissingPathList
+                                         if pathInDb(p))
+                if sPathInDbList:
+                    sFilenames = "\n    ".join(osp.basename(p) for p in sPathInDbList)
+                    sMsg = "{} files already exists in DB: {}".format(len(sPathInDbList),
+                                                                      "\n    " + sFilenames)
+                    raise EnvironmentError(sMsg)
+
         except Exception, e:
             sError = toStr(e)
             print "{:<60}: {}".format(sEntityName, sError)
@@ -212,11 +247,18 @@ def launch(entityType="", dryRun=True, project="", dialogParent=None):
                 break
 
     if bApply:
-        for damEntity in damEntities:
+
+        astDirList = len(damEntities) * [None]
+
+        for i, damEntity in enumerate(damEntities):
             if not damEntity:
                 continue
-            damEntity.createDirsAndFiles(dryRun=dryRun)
+            damEntity.createDirsAndFiles(dryRun=dryRun, checkDb=False)
+            astDirList[i] = damEntity.getResource("public", "entity_dir")
 
+        for astDir in astDirList:
+            if astDir:
+                astDir.setSyncRules([])
 
 def loadTreeItem(parent, sItemPath, sTextList, flags=None, userData=None, **kwargs):
 

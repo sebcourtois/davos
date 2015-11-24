@@ -63,7 +63,7 @@ class DamEntity(object):
             return default
 
         proj = self.project
-        drcLib = proj.getLibrary(sSpace, self.__class__.libraryName)
+        drcLib = self.getLibrary(sSpace)
 
         drcEntry = proj.entryFromPath(sRcPath, library=drcLib, **kwargs)
         if (not drcEntry) and bFail:
@@ -105,12 +105,12 @@ class DamEntity(object):
 
     def createDirsAndFiles(self, sSpace="public", log=True, **kwargs):
 
-        bDbNodes = kwargs.pop("andDbNodes", True)
         bDryRun = kwargs.pop("dryRun", True)
+        bCheckDb = kwargs.pop("checkDb", True)
+
         sEntityName = self.name
 
-        proj = self.project
-        library = proj.getLibrary(sSpace, self.__class__.libraryName)
+        library = self.getLibrary(sSpace)
 
         cls = self.__class__
         cls.assertNameParts(cls.getNameParts(sEntityName))
@@ -124,14 +124,28 @@ class DamEntity(object):
 
         bNewEntity = False
         sEntityDirPath = self.getPath(sSpace)
+        entityDir = None
+        if bCheckDb:
+            entityDir = library._weakDir(sEntityDirPath, dbNode=False)
+
         if not osp.exists(sEntityDirPath):
+
+            if entityDir:
+                dbNode = entityDir.getDbNode()
+                if dbNode:
+                    sMsg = """{}'s directory already exists in DB: \n{}"""
+                    raise RuntimeError(sMsg.format(self, dbNode.dataRepr()))
+
             bNewEntity = True
             if not bDryRun:
                 os.makedirs(sEntityDirPath)
+
+                if entityDir:
+                    entityDir.refresh(simple=True, dbNode=False)
+
             sDestPathList.append(sEntityDirPath)
 
-        if bDbNodes and (not bDryRun):
-            entityDir = proj.entryFromPath(sEntityDirPath, library=library)
+        if entityDir:
             entityDir.loadChildDbNodes(recursive=True)
 
         sSrcPathIter = iterPaths(sTemplatePath, ignoreFiles=ignorePatterns("*.db", ".*"))
@@ -143,13 +157,26 @@ class DamEntity(object):
             bExists = False if bNewEntity else osp.exists(sDestPath)
             if not bExists:
 
-#                dbNode = self
+                bDir = sDestPath.endswith("/")
+
+                if bCheckDb:
+                    if bDir:
+                        sEntryType = "Directory"
+                        drcEntry = library._weakDir(sDestPath, dbNode=False)
+                    else:
+                        sEntryType = "File"
+                        drcEntry = library._weakFile(sDestPath, dbNode=False)
+
+                    dbNode = drcEntry.getDbNode(fromDb=False)
+                    if dbNode:
+                        print "{} already exists in DB: '{}'".format(sEntryType,
+                                                                     drcEntry.dbPath())
+                        continue
 
                 sDestPathList.append(sDestPath)
 
                 if not bDryRun:
-
-                    if sDestPath.endswith("/"):
+                    if bDir:
                         os.makedirs(pathNorm(sDestPath))
                     else:
                         sDirPath = osp.dirname(sDestPath)
@@ -157,12 +184,6 @@ class DamEntity(object):
                             os.makedirs(sDirPath)
 
                         copyFile(sSrcPath, sDestPath, dry_run=bDryRun)
-
-#                        if bDbNodes:
-#                            drcFile = proj.entryFromPath(sDestPath, library=library,
-#                                                         dbNode=False)
-#                            if drcFile:
-#                                drcFile.createDbNode()
 
         if log and sDestPathList:
             sAction = "Creating" if not bDryRun else "Missing"
@@ -198,6 +219,9 @@ class DamEntity(object):
             raise ValueError("Invalid '{}': Must match '{}' format."
                              .format(sEntityName, fmt))
         return nameParts
+
+    def getLibrary(self, space="public"):
+        return self.project.getLibrary(space, self.__class__.libraryName)
 
     def getSgInfo(self, fail=True):
 

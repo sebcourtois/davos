@@ -10,7 +10,7 @@ from pytd.util.logutils import logMsg
 from pytd.util.sysutils import listClassesFromModule, getCaller
 from pytd.util.qtutils import toQFileInfo
 from pytd.util.fsutils import pathNorm, normCase, pathSplitDirs, pathJoin
-from pytd.util.fsutils import pathRelativeTo
+from pytd.util.fsutils import pathRelativeTo, addEndSlash
 from pytd.util import sysutils
 
 from . import drctypes
@@ -183,6 +183,23 @@ class DrcLibrary(DrcDir):
 
         return re.sub('^' + self.absPath(), "$" + sEnvVar, sAbsPath)
 
+    def absToDbPath(self, sAbsPath):
+
+        bEndSlash = sAbsPath.endswith("/")
+
+        sLibAbsPath = self.absPath()
+        sProjDmsPath = self.project.getVar("project", "damas_root_path")
+        sLibDmsPath = pathJoin(sProjDmsPath, self.name)
+        sDbPath = re.sub('^' + sLibAbsPath, sLibDmsPath, sAbsPath)
+
+        if bEndSlash:
+            sDbPath = addEndSlash(sDbPath)
+
+        if sDbPath == sAbsPath:
+            raise AssertionError("{} could not convert absolute to DB path: '{}'"
+                                 .format(self, sAbsPath))
+        return sDbPath
+
     def dbToAbsPath(self, sDbPath):
 
         sDbPath = pathNorm(sDbPath)
@@ -193,7 +210,7 @@ class DrcLibrary(DrcDir):
         sAbsPath = re.sub('^' + sLibDmsPath, sLibPath, sDbPath)
 
         if sDbPath == sAbsPath:
-            raise ValueError("{} could not convert damas path to absolute: '{}'"
+            raise ValueError("{} could not convert DB to absolute path: '{}'"
                                .format(self, sDbPath))
 
         return sAbsPath

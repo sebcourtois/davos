@@ -498,6 +498,7 @@ class BrowserContextMenu(BaseContextMenu):
         astDir = damAst.getResource("public")
         if astDir:
             astDir.parentDir().refresh(children=True)
+            astDir.setSyncRules([])
 
     createNewAsset.auth_types = ("DrcDir",)
 

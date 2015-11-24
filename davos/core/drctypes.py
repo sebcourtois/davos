@@ -232,12 +232,7 @@ class DrcEntry(DrcMetaObject):
         return self.library.absToEnvPath(self.absPath(), envVar=envVar)
 
     def dbPath(self):
-        lib = self.library
-        sLibPath = lib.absPath()
-        sProjDmsPath = lib.project.getVar("project", "damas_root_path")
-        sLibDmsPath = pathJoin(sProjDmsPath, lib.name)
-        p = re.sub('^' + sLibPath, sLibDmsPath, self.absPath())
-        return p
+        return self.library.absToDbPath(self.absPath())
 
     def imagePath(self):
         return ''
@@ -378,7 +373,9 @@ class DrcEntry(DrcMetaObject):
 
         assert self.isPublic(), "File is NOT PUBLIC !"
 
-        sFullQuery = self.childDbNodesQuery(sQuery, recursive=recursive)
+        sFullQuery = self.childDbNodesQuery(sQuery, recursive=recursive,
+                                            noVersions=kwargs.pop("noVersions", False))
+
         nodes = self.library._db.findNodes(sFullQuery, **kwargs)
 
 #        print sFullQuery
@@ -387,10 +384,13 @@ class DrcEntry(DrcMetaObject):
 
         return nodes
 
-    def childDbNodesQuery(self, sQuery="", recursive=False):
+    def childDbNodesQuery(self, sQuery="", recursive=False, noVersions=False):
 
         if recursive:
-            sBaseQuery = u"file:/^{}.+/i"
+            if not noVersions:
+                sBaseQuery = u"file:/^{}.+/i"
+            else:
+                sBaseQuery = u"file:/^{}(.(?!-v\d{{3}}))*$/i".replace(u'?', u'%3F')
         else:
             sBaseQuery = u"file:/^{}[^/]+[/]*$/i"
 
@@ -497,7 +497,7 @@ class DrcEntry(DrcMetaObject):
 
         prunedData = dict((k, v) for k, v in syncData.iteritems() if v is not None)
 
-        print "Applying sync data:", syncData
+        #print "Applying sync data:", syncData
 
         numCreated = 0
         toUpdateNodes = []
@@ -770,7 +770,7 @@ class DrcDir(DrcEntry):
     def publishFile(self, sSrcFilePath, **kwargs):
 
         if not os.path.isfile(sSrcFilePath):
-            raise ValueError("No such file: '{}'.".format(sSrcFilePath))
+            raise ValueError(u"No such file: '{}'.".format(sSrcFilePath))
 
         sFilename = kwargs.pop("newName", os.path.basename(sSrcFilePath))
         sComment = kwargs.pop("comment", "updated")
@@ -800,7 +800,7 @@ class DrcDir(DrcEntry):
             raise
 
         if versionFile:
-            logMsg("'{}' published as {}.".format(sSrcFilePath, versionFile))
+            logMsg(u"\n'{}' published as {}.".format(sSrcFilePath, versionFile))
 
         return pubFile, versionFile
 

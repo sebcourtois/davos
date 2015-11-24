@@ -73,7 +73,7 @@ class DrcDb(object):
     def findNodes(self, sQuery, **kwargs):
         logMsg(sQuery, log='all')
 
-        nodesIter = self._iterNodes(sQuery)
+        nodesIter = self._iterNodes(sQuery, returnIds=kwargs.get("returnIds", False))
 
         bDict = kwargs.get("asDict", False)
         sKeyField = kwargs.get("keyField", "")
@@ -88,14 +88,25 @@ class DrcDb(object):
         nodes = list(nodesIter) if nodesIter else []
         return nodes
 
-    def _iterNodes(self, sQuery):
+    def _iterNodes(self, sQuery, returnIds=False):
         logMsg(sQuery, log='all')
 
         ids = self._search(sQuery)
         if not ids:
             return None
 
+        if returnIds:
+            return ids
+
         return (DbNode(self, r) for r in self._read(ids) if r is not None)
+
+    def findRaw(self, sQuery):
+
+        ids = self._search(sQuery)
+        if not ids:
+            return []
+
+        return self._read(ids)
 
     def nodeForIds(self, ids):
         return list(DbNode(self, r) for r in self._read(ids) if r is not None)

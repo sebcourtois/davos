@@ -52,9 +52,6 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList):
             sDbPathList.remove(sDbPath)
         except ValueError:
             bFound = False
-
-        print len(sDbPathList)
-
         return bFound
 
     numEntity = len(sgEntityList)

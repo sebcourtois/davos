@@ -495,10 +495,11 @@ class DamProject(object):
         if not sSection:
             return {}
 
-        drcEntry = self.entryFromPath(sEntryPath, library=library, weak=True)
+        drcEntry = self.entryFromPath(sEntryPath, library=library, weak=True,
+                                      dbNode=False)
         pubEntry = drcEntry
         if not drcEntry.isPublic():
-            pubEntry = drcEntry.getPublicFile(fail=True, weak=True)
+            pubEntry = drcEntry.getPublicFile(fail=True, weak=True, dbNode=False)
 
         sPublicPath = pubEntry.absPath()
         sPubPathDirs = pathSplitDirs(sPublicPath)

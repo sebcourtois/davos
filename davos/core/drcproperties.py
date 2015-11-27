@@ -76,7 +76,7 @@ DrcEntryProperties = (
     'reader':'lastModified()',
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'File Modif. Date',
+    'uiDisplay':'File Date',
     'uiCategory':None,
     }
 ),

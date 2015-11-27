@@ -124,14 +124,14 @@ class DrcEntry(DrcMetaObject):
         if self._writingValues_:
             return True
 
-        logMsg('Refreshing : {0}'.format(self), log='debug')
-
         bDbNode = kwargs.get("dbNode", True)
         bSimple = kwargs.get("simple", False)
 
+        logMsg('Refreshing : {0}'.format(self), log='debug')
+
         fileInfo = self._qfileinfo
         if bSimple:
-            self.loadData(fileInfo, dbNode=bDbNode)
+            self.__refresh(fileInfo, dbNode=bDbNode)
             return
 
         bChildren = kwargs.get("children", False)
@@ -140,10 +140,7 @@ class DrcEntry(DrcMetaObject):
         if not fileInfo.exists():
             self._forget(parent=parent, recursive=True)
         else:
-            if bDbNode and self._dbnode:
-                self._dbnode.refresh()
-
-            self.loadData(fileInfo, dbNode=bDbNode)
+            self.__refresh(fileInfo, dbNode=bDbNode)
 
             self.updModelRow()
 
@@ -159,6 +156,13 @@ class DrcEntry(DrcMetaObject):
                 for child in oldChildren:
                     child.refresh(children=False, parent=self, dbNode=False)
 
+    def __refresh(self, fileInfo, dbNode=True):
+
+        if dbNode and self._dbnode:
+            self._dbnode.refresh()
+            dbNode = False
+
+        self.loadData(fileInfo, dbNode=dbNode)
 
     def isPublic(self):
         return self.library.space == "public"
@@ -314,7 +318,7 @@ class DrcEntry(DrcMetaObject):
         return dbnode, bCreated
 
     #@timer
-    def getDbNode(self, fromDb=True):
+    def getDbNode(self, fromDb=True, fromCache=True):
         logMsg(log='all')
 
         assert self.isPublic(), "File is NOT PUBLIC !"
@@ -322,7 +326,10 @@ class DrcEntry(DrcMetaObject):
         cachedDbNodes = self.library._cachedDbNodes
         dbCacheKey = self.getDbCacheKey()
 
-        dbnode = cachedDbNodes.get(dbCacheKey)
+        dbnode = None
+        if fromCache:
+            dbnode = cachedDbNodes.get(dbCacheKey)
+
         if dbnode:
             logMsg(u"got from CACHE: '{}'".format(dbCacheKey), log='debug')
         elif fromDb:
@@ -949,7 +956,9 @@ class DrcFile(DrcEntry):
             raise AssertionError("File is NOT EDITABLE !\n\n{}".format(toStr(e)))
 
         if not self.isUpToDate():
-            raise AssertionError("File is OUT OF SYNC !")
+            sMsg = """File appears to have been modified from another site.
+Wait for the next file synchronization and retry publishing."""
+            raise AssertionError(sMsg)
 
     def isUpToDate(self, refresh=True):
 
@@ -1515,7 +1524,9 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                                  .format(sCurExt, sSrcExt))
 
         if not self.isUpToDate():
-            raise AssertionError("File is OUT OF SYNC !")
+            sMsg = """File appears to have been modified from another site.
+Wait for the next file synchronization and retry publishing."""
+            raise AssertionError(sMsg)
 
     def _beginPublishSgVersion(self, sgTask=None):
 

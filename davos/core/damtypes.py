@@ -87,11 +87,14 @@ class DamEntity(object):
 
         proj = self.project
 
-        drcEntry = proj.entryFromPath(sEntryPath)
+        drcEntry = proj.entryFromPath(sEntryPath, dbNode=False)
         if not drcEntry:
             return "", ""
 
-        pubEntry = drcEntry if drcEntry.isPublic() else drcEntry.getPublicFile(fail=True)
+        if drcEntry.isPublic():
+            pubEntry = drcEntry
+        else:
+            pubEntry = drcEntry.getPublicFile(fail=True, dbNode=False)
 
         sPublicPath = normCase(pubEntry.absPath())
 
@@ -379,6 +382,16 @@ class DamAsset(DamEntity):
 
         if not self.confSection:
             self.confSection = proj._confobj.getSection(sAstType).name
+
+    def iterMayaRcItems(self):
+
+        proj = self.project
+
+        pathIter = proj.iterRcPaths("public", self.confSection, tokens=vars(self))
+        for sVar, sPath in pathIter:
+            sExt = osp.splitext(sPath)[1]
+            if sExt in (".ma", ".mb"):
+                yield sVar, sPath
 
     def _getSgInfo(self):
         return self.project._shotgundb.getAssetInfo(self.name)

@@ -701,13 +701,13 @@ class DamProject(object):
 
         publishItems = list(sDepPathList)[:]
 
-        sDepLabel = sDepType.rsplit("_", 1)[0] + 's'
-        print u"\nPublishing {} of {} to '{}':".format(sDepLabel, damEntity, depDir.absPath())
+        sDepLabel = sDepType.rsplit("_", 1)[0]
+        print u"\nPublishing {} of {} to '{}':".format(sDepLabel + 's', damEntity, depDir.absPath())
 
         numDep = len(sDepPathList)
         for i, sDepPath in enumerate(sDepPathList):
 
-            print u"{}/{} - '{}'".format(i + 1, numDep, sDepPath)
+            print u"\nPublishing {} {}/{}: '{}'".format(sDepLabel, i + 1, numDep, sDepPath)
 
             pubFile, versionFile = depDir.publishFile(sDepPath, autoLock=True,
                                                       autoUnlock=True,

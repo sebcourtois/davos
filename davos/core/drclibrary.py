@@ -1,7 +1,6 @@
 
 import os
 import os.path as osp
-import re
 
 from PySide.QtCore import QFileInfo
 
@@ -10,7 +9,7 @@ from pytd.util.logutils import logMsg
 from pytd.util.sysutils import listClassesFromModule, getCaller
 from pytd.util.qtutils import toQFileInfo
 from pytd.util.fsutils import pathNorm, normCase, pathSplitDirs, pathJoin
-from pytd.util.fsutils import pathRelativeTo, addEndSlash
+from pytd.util.fsutils import pathRelativeTo, addEndSlash, pathReSub
 from pytd.util import sysutils
 
 from . import drctypes
@@ -110,6 +109,10 @@ class DrcLibrary(DrcDir):
             raise TypeError("argument 'pathOrInfo' must be of type <QFileInfo> \
                             or <basestring>. Got {}.".format(type(pathOrInfo)))
 
+        #ensures that absolute path starts with the same library's absolute path that is defined in the config.
+        sLibAbsPath = self.absPath()
+        sAbsPath = pathReSub('^' + sLibAbsPath, sLibAbsPath, sAbsPath)
+
         # entries are cached using their relative path the the library they belong to.
         if not sRelPath:
             sRelPath = self.absToRelPath(sAbsPath) if osp.isabs(sAbsPath) else sAbsPath
@@ -181,7 +184,7 @@ class DrcLibrary(DrcDir):
         if sEnvVar not in os.environ:
             raise EnvironmentError("No such env. variable: '{}'".format(sEnvVar))
 
-        return re.sub('^' + self.absPath(), "$" + sEnvVar, sAbsPath)
+        return pathReSub('^' + self.absPath(), "$" + sEnvVar, sAbsPath)
 
     def absToDbPath(self, sAbsPath):
 
@@ -190,7 +193,7 @@ class DrcLibrary(DrcDir):
         sLibAbsPath = self.absPath()
         sProjDmsPath = self.project.getVar("project", "damas_root_path")
         sLibDmsPath = pathJoin(sProjDmsPath, self.name)
-        sDbPath = re.sub('^' + sLibAbsPath, sLibDmsPath, sAbsPath)
+        sDbPath = pathReSub('^' + sLibAbsPath, sLibDmsPath, sAbsPath)
 
         if bEndSlash:
             sDbPath = addEndSlash(sDbPath)
@@ -207,12 +210,11 @@ class DrcLibrary(DrcDir):
         sLibPath = self.absPath()
         sLibDmsPath = pathNorm(self.dbPath())
         #print '^' + sLibDmsPath, sLibPath, sDbPath
-        sAbsPath = re.sub('^' + sLibDmsPath, sLibPath, sDbPath)
+        sAbsPath = pathReSub('^' + sLibDmsPath, sLibPath, sDbPath)
 
         if sDbPath == sAbsPath:
             raise ValueError("{} could not convert DB to absolute path: '{}'"
                                .format(self, sDbPath))
-
         return sAbsPath
 
     def dbToRelPath(self, sDbPath):

@@ -1,7 +1,6 @@
 
 import os
 import os.path as osp
-import re
 from datetime import datetime, timedelta
 import filecmp
 from fnmatch import fnmatch
@@ -13,6 +12,7 @@ from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
 from pytd.util.fsutils import addEndSlash, pathNorm
+from pytd.util.fsutils import pathReSub
 from pytd.util.fsutils import sha1HashFile
 from pytd.util.fsutils import iterPaths
 from pytd.util.qtutils import toQFileInfo
@@ -820,7 +820,7 @@ class DrcDir(DrcEntry):
         homoLib = curLib.getHomonym(sSpace)
 
         sHomoLibPath = homoLib.absPath()
-        sHomoPath = re.sub("^" + curLib.absPath(), sHomoLibPath, self.absPath())
+        sHomoPath = pathReSub("^" + curLib.absPath(), sHomoLibPath, self.absPath())
 
         if weak:
             return homoLib._weakDir(sHomoPath)

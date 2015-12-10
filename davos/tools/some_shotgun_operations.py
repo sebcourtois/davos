@@ -1,6 +1,6 @@
 
 import argparse
-
+import sys
 import os
 from pytd.util.fsutils import pathResolve
 os.environ["PYTHONINSPECT"] = "1"
@@ -29,7 +29,7 @@ while not proj:
 print ""
 print (" Project: '{}' ".format(sProject)).center(80, "-")
 
-def logShotsWithoutExportedCamera():
+def iterPrevizStartedShots():
 
     shotLib = proj.getLibrary("public", "shot_lib")
     shotLib.loadChildDbNodes(recursive=True, noVersions=True)
@@ -38,16 +38,23 @@ def logShotsWithoutExportedCamera():
 
     for sgShot in allSgShots:
 
-        shot = DamShot(proj, name=sgShot["code"])
+        damShot = DamShot(proj, name=sgShot["code"])
 
-        previzScn = shot.getResource("public", "previz_scene")
+        previzScn = damShot.getResource("public", "previz_scene")
 
         if previzScn and previzScn.currentVersion:
-            camFile = shot.getResource("public", "camera_scene")
+            yield sgShot, damShot, previzScn
+
+def logShotsWithoutExportedCamera():
+
+    for _, damShot, previzScn in iterPrevizStartedShots():
+        if previzScn and previzScn.currentVersion:
+
+            camFile = damShot.getResource("public", "camera_scene")
             if camFile:
                 pass#print camFile.currentVersion, previzScn.currentVersion
             else:
-                print shot.name
+                print damShot.name
 
 def updatePathsToMovie(dryRun=True):
 
@@ -86,4 +93,24 @@ def updatePathsToMovie(dryRun=True):
         print "updating version {}/{}: {}...".format(i + 1, count, version["code"]), data
         if not dryRun:
             print shotgundb.sg.update("Version", version["id"], data)
+
+def splitAnimatic(dryRun=True):
+
+    sSplitterDirPath = r"C:\Users\sebcourtois\devspace\git\z2k-pipeline-toolkit\movSplitter"
+    sys.path.append(sSplitterDirPath)
+
+    from splitter import splitMovie
+
+    sMovPath = r"Z:\01_PRODUCTION\ANIMATIQUE\ZB_BAB_NEW_VOICES_20151126.mov"
+    sEdlPath = r"Z:\01_PRODUCTION\ANIMATIQUE\ZB_BAB_NEW_VOICES_20151126.edl"
+
+    sSeqList = sorted(set(sh.sequence.upper() for _, sh, _ in iterPrevizStartedShots()))
+    sSeqList = sSeqList[3:]
+
+    for sSeq in sSeqList:
+        splitMovie(sMovPath, sEdlPath, sSeq, doSplit=not dryRun, exportCsv=not dryRun,
+                   in_bExportInShotFolders=not dryRun)
+
+    print sSeqList
+
 

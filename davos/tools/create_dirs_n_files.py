@@ -106,38 +106,12 @@ def listMissingPathItems(proj, entityType=""):
     bShots = "shot" in sEntityTypes
 
     if bAssets:
-
-        sSectionList = []
-        confobj = proj._confobj
-        for sSection, _ in confobj.listSections():
-            if not confobj.getVar(sSection, "template_dir", ""):
-                continue
-
-            sSectionList.extend(confobj.getVar(sSection, "aliases", ()))
-
-        filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
-                   ["sg_status_list", "is_not", "omt"],
-                   ["sg_asset_type", "in", sSectionList]]
-
-        allSgAstList = sg.find("Asset", filters, ["code", "sg_asset_type", "sg_status_list"],
-                               [{'field_name':'sg_asset_type', 'direction':'asc'},
-                                {'field_name':'code', 'direction':'asc'}])
-
+        allSgAstList = proj.listAllSgAssets()
 #        allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
         print "Assets:", len(allSgAstList)
 
     if bShots:
-
-        filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
-                   ["sg_status_list", "is_not", "omt"],
-                   ["sg_sequence", "is_not", None],
-                   ["sg_sequence.Sequence.sg_status_list", "is_not", "omt"]
-                   ]
-
-        allSgShotList = sg.find("Shot", filters, ["code", "sg_sequence", "sg_status_list"],
-                               [{'field_name':'sg_sequence', 'direction':'asc'},
-                                {'field_name':'code', 'direction':'asc'}])
-
+        allSgShotList = proj.listAllSgShots()
         print "Shots:", len(allSgShotList)
 
     if bAssets:

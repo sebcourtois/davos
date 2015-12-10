@@ -8,9 +8,10 @@ from fnmatch import fnmatch
 from pytd.util.pyconfparser import PyConfParser
 from pytd.util.logutils import logMsg
 from pytd.util.fsutils import pathJoin, pathResolve, pathNorm, normCase
+from pytd.util.fsutils import pathReSub
 from pytd.util.fsutils import pathSplitDirs, pathParse
 from pytd.util.strutils import findFmtFields
-from pytd.util.sysutils import hostSetEnvFunc, toStr
+from pytd.util.sysutils import hostSetEnvFunc, toStr#, getCaller
 from pytd.util.sysutils import argToTuple, importClass, hostApp, updEnv
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
@@ -413,9 +414,7 @@ class DamProject(object):
 
         return True
 
-    def entryFromPath(self, sEntryPath, space="", library=None, **kwargs):
-
-        bFail = kwargs.pop('fail', False)
+    def entryFromPath(self, sEntryPath, space="", library=None, fail=False, **kwargs):
 
         if library:
             drcLib = library
@@ -425,13 +424,20 @@ class DamProject(object):
                 sLibType = space.upper() if space else "KNOWN"
                 msg = "Path NOT from {} library: '{}'".format(sLibType, sEntryPath)
 
-                if bFail:
+                if fail:
                     raise ValueError(msg)
                 else:
                     logMsg(msg, warning=True)
                     return None
 
-        return drcLib.getEntry(sEntryPath, **kwargs)
+        try:
+            return drcLib.getEntry(sEntryPath, **kwargs)
+        except Exception as e:
+            if fail:
+                raise
+            else:
+                logMsg(toStr(e), warning=True)
+                return None
 
     def entryFromDbNode(self, dbnode, **kwargs):
 
@@ -472,31 +478,51 @@ class DamProject(object):
 
     def entityFromPath(self, sEntryPath, fail=True, library=None):
 
-        data = self.dataFromPath(sEntryPath, library=library)
-        sSection = data.get('section')
-        if not sSection:
-            return None
+        entity = None
 
-        sEntityCls = self.getVar(sSection, "entity_class", default="")
-        if not sEntityCls:
-            return None
-
-        cls = importClass(sEntityCls, globals(), locals())
         try:
-            return cls(self, **data)
+            data = self.dataFromPath(sEntryPath, library=library)
         except:
             if fail:
                 raise
-            return None
+            return entity
+
+        return self._entityFromPathData(data, fail=fail)
+
+    def _entityFromPathData(self, data, fail=True):
+
+        entity = None
+
+        sSection = data.get('section')
+        if sSection:
+            if fail:
+                sEntityCls = self.getVar(sSection, "entity_class")
+            else:
+                sEntityCls = self.getVar(sSection, "entity_class", default="")
+
+            if sEntityCls:
+                cls = importClass(sEntityCls, globals(), locals())
+                try:
+                    entity = cls(self, **data)
+                except:
+                    if fail:
+                        raise
+        return entity
 
     def dataFromPath(self, sEntryPath, library=None):
 
-        sSpace, sSection = self.sectionFromPath(sEntryPath)
+        drcEntry = self.entryFromPath(sEntryPath, library=library, weak=True,
+                                      dbNode=False)
+        if not drcEntry:
+            return {}
+
+        if not library:
+            library = drcEntry.library
+
+        sSpace, sSection = self.sectionFromPath(sEntryPath, library=library)
         if not sSection:
             return {}
 
-        drcEntry = self.entryFromPath(sEntryPath, library=library, weak=True,
-                                      dbNode=False)
         pubEntry = drcEntry
         if not drcEntry.isPublic():
             pubEntry = drcEntry.getPublicFile(fail=True, weak=True, dbNode=False)
@@ -506,8 +532,8 @@ class DamProject(object):
         numDirs = len(sPubPathDirs)
 
         sRcPathList = sorted(self.iterRcPaths("public", sSection, resVars=False),
-                                   key=lambda x: len(x[1]),
-                                   reverse=True)
+                             key=lambda x: len(x[1]),
+                             reverse=True)
 
         parseRes = None
         for sRcName, sRcPath in sRcPathList:
@@ -528,26 +554,50 @@ class DamProject(object):
 
         return data
 
-    def sectionFromPath(self, sEntryPath):
+    def sectionFromPath(self, sEntryPath, library=None):
 
         sEntryPath = normCase(sEntryPath)
         sEntryPathDirs = pathSplitDirs(normCase(sEntryPath))
 
-        sectionDataList = sorted(self.iterSectionPaths(),
-                                   key=lambda x: len(x[2]),
-                                   reverse=True)
+        sectionDataList = sorted(self.iterSectionPaths(library=library),
+                                 key=lambda x: len(x[2]),
+                                 reverse=True)
 
         for sSpace, sSection, sPath in sectionDataList:
 
-            sSectionPath = normCase(sPath)
+            sNormPath = normCase(sPath)
 
-            numDirs = len(pathSplitDirs(sSectionPath))
+            numDirs = len(pathSplitDirs(sNormPath))
             sAlignedPath = pathJoin(*sEntryPathDirs[:numDirs])
 
-            if sAlignedPath == sSectionPath:
+            if sAlignedPath == sNormPath:
                 return sSpace, sSection
 
         return "", ""
+
+    def iterSectionPaths(self, library=None):
+
+        sSpaceList = LIBRARY_SPACES
+        #sLibPath = ""
+        if library:
+            sSpaceList = (library.space,)
+            #sLibPath = normCase(library.absPath())
+
+        for sSection, _ in self._confobj.listSections():
+
+            if sSection == "project":
+                continue
+
+            for sSpace in sSpaceList:
+
+                sSectionPath = self.getPath(sSpace, sSection, default="")
+                if sSectionPath:
+
+                    if library:
+                        if not library.contains(sSectionPath):
+                            continue
+
+                    yield sSpace, sSection, sSectionPath
 
     def versionFileFromPrivatePath(self, sPrivFilePath, fail=False):
 
@@ -563,19 +613,6 @@ class DamProject(object):
         pubFile = privFile.getPublicFile(fail=True)
 
         return pubFile.getVersionFile(v, fail=fail)
-
-    def iterSectionPaths(self):
-
-        for sSection, _ in self._confobj.listSections():
-
-            if sSection == "project":
-                continue
-
-            for sSpace in LIBRARY_SPACES:
-                sSectionPath = self.getPath(sSpace, sSection, default="")
-
-                if sSectionPath:
-                    yield sSpace, sSection, sSectionPath
 
     def publishEditedVersion(self, sSrcFilePath, **kwargs):
 
@@ -645,12 +682,22 @@ class DamProject(object):
                 pubFile.restoreLockState()
             raise
 
+        uploadFile = privOutcomeDct.get(sRcToUpload, None)
+        rvMovieFile = None
+
         for pubFile, privFile in outcomePairs:
-            pubFile.publishEditedFile(privFile, comment=mainPubFile.comment,
-                                      version=iNxtVers, checkLock=False)
+
+            versionFile, _ = pubFile.publishEditedFile(privFile, comment=mainPubFile.comment,
+                                                      version=iNxtVers, checkLock=False)
+
+            if uploadFile and (uploadFile == privFile):
+                rvMovieFile = versionFile
 
         if sgVersion:
-            uploadFile = privOutcomeDct.get(sRcToUpload, None)
+
+            if rvMovieFile:
+                self.updateSgEntity(sgVersion, sg_path_to_movie=rvMovieFile.envPath())
+
             if uploadFile:
                 logMsg("uploading file to shotgun: '{}'".format(uploadFile))
                 self.uploadSgVersion(sgVersion, uploadFile.absPath())
@@ -701,13 +748,13 @@ class DamProject(object):
 
         publishItems = list(sDepPathList)[:]
 
-        sDepLabel = sDepType.rsplit("_", 1)[0]
-        print u"\nPublishing {} of {} to '{}':".format(sDepLabel + 's', damEntity, depDir.absPath())
+        #sDepLabel = sDepType.rsplit("_", 1)[0]
+        #print u"\nPublishing {} of {} to '{}':".format(sDepLabel + 's', damEntity, depDir.absPath())
 
         numDep = len(sDepPathList)
         for i, sDepPath in enumerate(sDepPathList):
 
-            print u"\nPublishing {} {}/{}: '{}'".format(sDepLabel, i + 1, numDep, sDepPath)
+            print u"Publishing file {}/{}: '{}'".format(i + 1, numDep, sDepPath)
 
             pubFile, versionFile = depDir.publishFile(sDepPath, autoLock=True,
                                                       autoUnlock=True,
@@ -810,7 +857,7 @@ class DamProject(object):
                                                           'sg_task'])
 
     def findSgVersions(self, sgEntity, baseName="", sgTask=None, moreFilters=None,
-                       limit=0):
+                       moreFields=None, limit=0):
 
         shotgundb = self._shotgundb
 
@@ -828,8 +875,11 @@ class DamProject(object):
         if moreFilters:
             filters.extend(moreFilters)
 
-        return shotgundb.sg.find("Version", filters,
-                                 ['code', 'sg_current_release_version', 'sg_task'],
+        fields = ['code', 'sg_current_release_version', 'sg_task']
+        if moreFields:
+            fields.extend(moreFields)
+
+        return shotgundb.sg.find("Version", filters, fields,
                                  [{'field_name':'code', 'direction':'desc'}],
                                  limit=limit)
 
@@ -848,6 +898,46 @@ class DamProject(object):
 
     def listAllSites(self):
         return ("dmn_paris", "dmn_angouleme", "online", "dream_wall", "pipangai")
+
+    def listAllSgAssets(self):
+
+        shotgundb = self._shotgundb
+        sg = shotgundb.sg
+
+        sSectionList = []
+        confobj = self._confobj
+        for sSection, _ in confobj.listSections():
+            if not confobj.getVar(sSection, "template_dir", ""):
+                continue
+
+            sSectionList.extend(confobj.getVar(sSection, "aliases", ()))
+
+        filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
+                   ["sg_status_list", "is_not", "omt"],
+                   ["sg_asset_type", "in", sSectionList]]
+
+        allSgAstList = sg.find("Asset", filters, ["code", "sg_asset_type", "sg_status_list"],
+                               [{'field_name':'sg_asset_type', 'direction':'asc'},
+                                {'field_name':'code', 'direction':'asc'}])
+
+        return allSgAstList
+
+    def listAllSgShots(self):
+
+        shotgundb = self._shotgundb
+        sg = shotgundb.sg
+
+        filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
+                   ["sg_status_list", "is_not", "omt"],
+                   ["sg_sequence", "is_not", None],
+                   ["sg_sequence.Sequence.sg_status_list", "is_not", "omt"]
+                   ]
+
+        allSgShotList = sg.find("Shot", filters, ["code", "sg_sequence", "sg_status_list"],
+                               [{'field_name':'sg_sequence', 'direction':'asc'},
+                                {'field_name':'code', 'direction':'asc'}])
+
+        return allSgShotList
 
     def iterAssetPrefixes(self):
         for sSection in self.getVar("asset_lib", "asset_types"):
@@ -936,7 +1026,7 @@ class DamProject(object):
         sEntityDir = self.getPath("template", sSection, "entity_dir", **kwargs)
 
         p = self.getPath("template", sSection, pathVar=pathVar, **kwargs)
-        p = re.sub('^' + re.escape(sEntityDir), sTemplateDir, p)
+        p = pathReSub('^' + re.escape(sEntityDir), sTemplateDir, p)
         return p
 
     def _checkTemplatePaths(self, out_invalidPaths, sSection="project"):
@@ -948,7 +1038,7 @@ class DamProject(object):
 
             for _, p in self.iterRcPaths("template", sSection):
 
-                p = re.sub('^' + re.escape(sEntityDir), sTemplateDir, p)
+                p = pathReSub('^' + re.escape(sEntityDir), sTemplateDir, p)
 
                 if osp.exists(p):
                     continue

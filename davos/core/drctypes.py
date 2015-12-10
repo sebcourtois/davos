@@ -20,7 +20,7 @@ from pytd.util.qtutils import setWaitCursor
 from pytd.util.strutils import padded
 from pytd.util.external import parse
 from pytd.util.sysutils import toStr, hostApp, qtGuiApp#, timer
-from pytd.util.sysutils import toTimestamp
+from pytd.util.sysutils import toTimestamp, inDevMode
 from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
 
@@ -355,12 +355,13 @@ class DrcEntry(DrcMetaObject):
             self.refresh(simple=True)
 
     #@timer
-    def loadChildDbNodes(self, recursive=False):
+    def loadChildDbNodes(self, **kwargs):
 
         library = self.library
         cachedDbNodes = library._cachedDbNodes
 
-        for dbnode in self.listChildDbNodes(recursive=recursive):
+        dbNodeList = self.listChildDbNodes(**kwargs)
+        for dbnode in dbNodeList:
 
             sDbPath = dbnode.getField("file")
 
@@ -375,6 +376,8 @@ class DrcEntry(DrcMetaObject):
             else:
                 logMsg(u"loading: {}".format(dbCacheKey), log='debug')
                 cachedDbNodes[dbCacheKey] = dbnode
+
+        return dbNodeList
 
     def listChildDbNodes(self, sQuery="", recursive=False, **kwargs):
 
@@ -764,12 +767,14 @@ class DrcEntry(DrcMetaObject):
         if not isinstance(other, self.__class__):
             return cmp(1 , None)
 
-        return cmp(self.absPath() , other.absPath())
+        return cmp(normCase(self.absPath()) , normCase(other.absPath()))
 
 
 class DrcDir(DrcEntry):
 
     classUiPriority = 1
+    if not inDevMode():
+        classLabel = "Dir"
 
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
         super(DrcDir, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
@@ -850,6 +855,8 @@ class DrcDir(DrcEntry):
 class DrcFile(DrcEntry):
 
     classUiPriority = 2
+    if not inDevMode():
+        classLabel = "File"
 
     propertiesDctItems = DrcFileProperties
     propertiesDct = dict(propertiesDctItems)
@@ -960,7 +967,7 @@ class DrcFile(DrcEntry):
 Wait for the next file synchronization and retry publishing."""
             raise AssertionError(sMsg)
 
-    def isUpToDate(self, refresh=True):
+    def isUpToDate(self, refresh=True, strict=False):
 
         if refresh:
             self.refresh(simple=True)
@@ -968,8 +975,7 @@ Wait for the next file synchronization and retry publishing."""
         if not self.currentVersion:
             return True
 
-        bStrict = False
-        if bStrict:
+        if strict:
 
             if not self.dbMtime:
                 return True
@@ -990,13 +996,15 @@ Wait for the next file synchronization and retry publishing."""
                 td = versionFile.fsMtime - self.fsMtime
                 if td <= timedelta(0, 3600):
                     return True
+                else:
+                    return False
 
             elif iDbVers < iFsVers:
                 msg = ("Found inconsistent versions: DB at v{} < file at v{} !"
                        .format(iDbVers, iFsVers))
                 raise ValueError(msg)
-
-        return False
+            else:
+                return False
 
     def iterEditedOutcomeFiles(self):
 
@@ -1524,8 +1532,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                                  .format(sCurExt, sSrcExt))
 
         if not self.isUpToDate():
-            sMsg = """File appears to have been modified from another site.
-Wait for the next file synchronization and retry publishing."""
+            sMsg = """{} appears to have been modified from another site.
+Wait for the next file synchronization and retry publishing.""".format(self)
             raise AssertionError(sMsg)
 
     def _beginPublishSgVersion(self, sgTask=None):
@@ -1686,14 +1694,14 @@ Wait for the next file synchronization and retry publishing."""
         #print getCaller(), "ensureLocked"
 
         sAbsPath = self.absPath()
-        try:
-            os.rename(sAbsPath, sAbsPath)
-        except OSError as e:
-            if e.errno == 13: #errno.EACCES
-                raise RuntimeError(u"File locked by another process: '{}'"
-                                   .format(sAbsPath))
-            else:
-                raise
+#        try:
+        os.rename(sAbsPath, sAbsPath)
+#        except OSError as e:
+#            if e.errno == 13: #errno.EACCES
+#                raise RuntimeError(u"File locked by another process: '{}'"
+#                                   .format(sAbsPath))
+#            else:
+#                raise
 
         sLockOwner = self.getLockOwner()
         if not autoLock:

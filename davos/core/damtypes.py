@@ -2,6 +2,7 @@
 import os
 import os.path as osp
 import re
+from fnmatch import fnmatch
 
 from pytd.util.fsutils import iterPaths, ignorePatterns, copyFile, pathNorm
 from pytd.util.fsutils import normCase
@@ -383,15 +384,18 @@ class DamAsset(DamEntity):
         if not self.confSection:
             self.confSection = proj._confobj.getSection(sAstType).name
 
-    def iterMayaRcItems(self):
+    def iterMayaRcItems(self, **kwargs):
+
+        sRcFilter = kwargs.get("filter", "*")
 
         proj = self.project
 
         pathIter = proj.iterRcPaths("public", self.confSection, tokens=vars(self))
-        for sVar, sPath in pathIter:
+        for sRcName, sPath in pathIter:
             sExt = osp.splitext(sPath)[1]
             if sExt in (".ma", ".mb"):
-                yield sVar, sPath
+                if fnmatch(sRcName, sRcFilter):
+                    yield sRcName, sPath
 
     def _getSgInfo(self):
         return self.project._shotgundb.getAssetInfo(self.name)

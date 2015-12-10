@@ -803,15 +803,16 @@ class DrcDir(DrcEntry):
 
         try:
             pubFile.refresh(simple=True)
-            versionFile, _ = pubFile.publishVersion(sSrcFilePath,
-                                                    comment=sComment,
-                                                    **kwargs)
+            versionFile, sgVersion = pubFile.publishVersion(sSrcFilePath,
+                                                            comment=sComment,
+                                                            **kwargs)
         except:
             if bCreated:
                 os.remove(pubFile.absPath())
             raise
 
         if versionFile:
+            versionFile.shotgunVersion = sgVersion
             logMsg(u"\n'{}' published as {}.".format(sSrcFilePath, versionFile))
 
         return pubFile, versionFile
@@ -865,6 +866,7 @@ class DrcFile(DrcEntry):
 
         self.publishAsserted = False
         self.__previousLock = "NoLockToRestore"
+        self.shotgunVersion = None
 
         super(DrcFile, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
 

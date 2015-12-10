@@ -2,6 +2,7 @@
 import argparse
 
 import os
+from pytd.util.fsutils import pathResolve
 os.environ["PYTHONINSPECT"] = "1"
 
 try:
@@ -74,11 +75,15 @@ def updatePathsToMovie(dryRun=True):
     for i, version in enumerate(shotVersions):
         #print version
         sMoviePath = os.path.splitext(version["sg_source_file"])[0] + ".mov"
+        #print sMoviePath
+        if not os.path.exists(pathResolve(sMoviePath)):
+            sMoviePath = ""
+
         if sMoviePath == version["sg_path_to_movie"]:
             continue
 
         data = {"sg_path_to_movie":sMoviePath}
-        print "updating version {}/{}: {}...".format(i + 1, count, version["code"])
+        print "updating version {}/{}: {}...".format(i + 1, count, version["code"]), data
         if not dryRun:
             print shotgundb.sg.update("Version", version["id"], data)
 

@@ -2,62 +2,61 @@
 import os
 
 from davos.core.damproject import DamProject
-from pytd.util.sysutils import timer
+from pytd.util.sysutils import timer, argToTuple
 
-def _iterWastedDbNodes(proj, dbNodeList, limit=0):
+def _iterWastedDbNodes(proj, libraries=None, limit=0):
 
-    iNumNodes = len(dbNodeList)
+    if libraries:
+        libraries = argToTuple(libraries)
+        pubLibs = tuple(l for l in proj.loadedLibraries.itervalues()
+                            if l.isPublic() and (l.sectionName in libraries))
+    else:
+        pubLibs = tuple(l for l in proj.loadedLibraries.itervalues()
+                            if l.isPublic())
 
-    pubLibs = tuple(l for l in proj.loadedLibraries.itervalues() if l.isPublic())
+    for pubLib in pubLibs:
 
-    c = 0
-    for dbnode in dbNodeList:
-        c += 1
+        dbNodeList = pubLib.loadChildDbNodes(recursive=True, noVersions=True)
+        #print pubLib, len(dbNodeList)
 
-        if limit and c == limit:
-            break
+        numDbNodes = len(dbNodeList)
 
-        print "Processing {}/{} db nodes...".format(c, iNumNodes)
+        c = 0
+        for dbnode in dbNodeList:
+            c += 1
 
-        sDbPath = dbnode.file
-        sAbsPath = ""
-        for pubLib in pubLibs:
+            if limit and c == limit:
+                break
+
+            print "Processing {}/{} db nodes from {}".format(c, numDbNodes,
+                                                             pubLib)
+
+            sDbPath = dbnode.file
+            sAbsPath = ""
+
             try:
                 sAbsPath = pubLib.dbToAbsPath(sDbPath)
             except ValueError:
-                continue
+                pass
 
-            break
+            bExists = False
+            if not sAbsPath:
+                sAbsPath = sDbPath
+            else:
+                bExists = os.path.exists(sAbsPath)
 
-        if not sAbsPath:
-            sAbsPath = sDbPath
-
-        if not os.path.exists(sAbsPath):
-            yield dbnode, sAbsPath
+            if not bExists:
+                yield dbnode, sAbsPath
 
 @timer
 def findWastedDbNodes(*args, **kwargs):
     return tuple(_iterWastedDbNodes(*args, **kwargs))
 
-proj = None
-wastedNodes = None
-dbNodeList = None
-
-def launch(bDryRun=True, project="", **kwargs):
+def deleteWastedDbNodes(bDryRun=True):
 
     global proj, wastedNodes, dbNodeList
 
-    sProject = os.environ["DAVOS_INIT_PROJECT"] if not project else project
-    proj = DamProject(sProject)
-    print sProject.center(80, "-")
-
-    if wastedNodes is None:
-        dbNodeList = proj.findDbNodes()
-        wastedNodes = findWastedDbNodes(proj, dbNodeList, **kwargs)
-
     numNodes = len(wastedNodes)
-    print '\n', '\n'.join(n.file + "\n    " + os.path.normpath(p) for n, p in wastedNodes)
-    print "found {}/{} unused DbNodes".format(numNodes, len(dbNodeList))
 
     if (not bDryRun) and numNodes:
         if raw_input("Delete these nodes ? (yes/no)").strip() == "yes":
@@ -68,3 +67,22 @@ def launch(bDryRun=True, project="", **kwargs):
             proj = None
             wastedNodes = None
             dbNodeList = None
+
+proj = None
+wastedNodes = None
+dbNodeList = None
+
+def launch(project="", **kwargs):
+
+    global proj, wastedNodes, dbNodeList
+
+    sProject = os.environ["DAVOS_INIT_PROJECT"] if not project else project
+    proj = DamProject(sProject)
+    print sProject.center(80, "-")
+
+    if wastedNodes is None:
+        wastedNodes = findWastedDbNodes(proj, **kwargs)
+
+    numNodes = len(wastedNodes)
+    print '\n', '\n'.join(n.file + "\n    " + os.path.normpath(p) for n, p in wastedNodes)
+    print "found {} unused DbNodes".format(numNodes)

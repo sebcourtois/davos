@@ -31,6 +31,7 @@ from .utils import versionFromName
 from .locktypes import LockFile
 
 from pytd.util import fsutils
+import shutil
 copyFile = setWaitCursor(fsutils.copyFile)
 
 
@@ -961,7 +962,7 @@ class DrcFile(DrcEntry):
 
         try:
             proj.isEditableResource(self.absPath(), assertion=True)
-        except AssertionError, e:
+        except AssertionError as e:
             raise AssertionError("File is NOT EDITABLE !\n\n{}".format(toStr(e)))
 
         if not self.isUpToDate():
@@ -1366,7 +1367,10 @@ Wait for the next file synchronization and retry publishing."""
                 return newVersFile, sgVersion
 
             sComment, iNextVers, sgTask = infos
-        except Exception, e:
+
+            curVersFile = self.getVersionFile(self.currentVersion, weak=False)
+
+        except Exception as e:
             self._abortPublish(e, newVersFile, sgVersion)
             raise
 
@@ -1377,7 +1381,7 @@ Wait for the next file synchronization and retry publishing."""
                 initVersFile = self.getVersionFile(0, weak=True)
                 if not initVersFile.exists():
                     initVersFile.createFromFile(self)
-        except Exception, e:
+        except Exception as e:
             self._abortPublish(e, newVersFile, sgVersion)
             raise
 
@@ -1386,7 +1390,7 @@ Wait for the next file synchronization and retry publishing."""
             newVersFile = self._createVersionFile(sSrcFilePath, iNextVers, sComment,
                                                   saveChecksum=bSaveChecksum,
                                                   checksum=sSrcChecksum)
-        except Exception, e:
+        except Exception as e:
             self._abortPublish(e, newVersFile, sgVersion)
             raise
 
@@ -1398,7 +1402,7 @@ Wait for the next file synchronization and retry publishing."""
                 sgVersion = newVersFile.createSgVersion(sgTask, sComment)
                 if not sgVersion:
                     raise RuntimeError("No Shotgun Version created !")
-            except Exception, e:
+            except Exception as e:
                 if bSgMandatory:
                     self._abortPublish(e, newVersFile, sgVersion)
                     raise
@@ -1422,29 +1426,63 @@ Continue publishing WITHOUT Shotgun Version ??"
                 sgVersion = None
 
         # copy source file as new version file
-        try:
-            iUtcStamp = toTimestamp(newVersFile.dbMtime)
-            os.utime(sSrcFilePath, (iUtcStamp, iUtcStamp))
-            copyFile(sSrcFilePath, newVersFile.absPath())
-        except Exception, e:
-            self._abortPublish(e, newVersFile, sgVersion)
-            raise
+        while True:
+            try:
+                iUtcStamp = toTimestamp(newVersFile.dbMtime)
+                os.utime(sSrcFilePath, (iUtcStamp, iUtcStamp))
+                copyFile(sSrcFilePath, newVersFile.absPath())
+            except Exception as e:
+                sMsg = "Failed to copy new version file: '{}'\n\n".format(newVersFile.name)
+                sResult = confirmDialog(title='SORRY !',
+                                        message=sMsg + toStr(e),
+                                        button=["Retry", "Abort"],
+                                        defaultButton="Retry",
+                                        cancelButton="Abort",
+                                        dismissString="Abort",
+                                        icon="critical")
+                if sResult == "Abort":
+                    self._abortPublish(e, newVersFile, sgVersion)
+                    raise
+                else:
+                    continue
+            else:
+                break
 
-        prevVersFile = self.getVersionFile(self.currentVersion, weak=False)
-        # copy metadata from version file to head file
-        try:
-            self.copyValuesFrom(newVersFile)
-        except Exception, e:
-            self._abortPublish(e, newVersFile, sgVersion)
-            raise
+#        # copy metadata from version file to head file
+#        try:
+#            self.copyValuesFrom(newVersFile)
+#        except Exception as e:
+#            self._abortPublish(e, newVersFile, sgVersion)
+#            raise
 
         # copy source file over head file
-        try:
-            copyFile(sSrcFilePath, self.absPath())
-        except Exception, e:
-            self.copyValuesFrom(prevVersFile)
-            self._abortPublish(e, newVersFile, sgVersion)
-            raise
+        while True:
+            bValuesCopied = False
+            try:
+                self.copyValuesFrom(newVersFile)
+                bValuesCopied = True
+                # calls copy2() to avoid access error when file is just read from another process
+                shutil.copy2(sSrcFilePath, self.absPath())
+            except Exception as e:
+                sMsg = "Failed to update head file: '{}'\n\n".format(self.name)
+                sResult = confirmDialog(title='SORRY !',
+                                        message=sMsg + toStr(e),
+                                        button=["Retry", "Abort"],
+                                        defaultButton="Retry",
+                                        cancelButton="Abort",
+                                        dismissString="Abort",
+                                        icon="critical")
+                if sResult == "Abort":
+                    if not bValuesCopied:
+                        self.copyValuesFrom(curVersFile)
+                        self._abortPublish(e, newVersFile, sgVersion)
+                    else:
+                        self._abortPublish(e, None, None)
+                    raise
+                else:
+                    continue
+            else:
+                break
 
         self.restoreLockState(autoUnlock=bAutoUnlock, refresh=False)
         self.refresh()
@@ -1476,7 +1514,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                 sgTaskInfo = self._beginPublishSgVersion(sgTask)
                 if bSgMandatory and (not sgTaskInfo):
                     raise RuntimeError("No Shotgun Task given or selected !")
-            except Exception, e:
+            except Exception as e:
                 if bSgMandatory:
                     raise
                 else:
@@ -1695,15 +1733,11 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
         #print getCaller(), "ensureLocked"
 
-        sAbsPath = self.absPath()
+#        sAbsPath = self.absPath()
 #        try:
-        os.rename(sAbsPath, sAbsPath)
+#            os.rename(sAbsPath, sAbsPath)
 #        except OSError as e:
-#            if e.errno == 13: #errno.EACCES
-#                raise RuntimeError(u"File locked by another process: '{}'"
-#                                   .format(sAbsPath))
-#            else:
-#                raise
+#            raise type(e)(toStr(e) + "\n    '{}'".format(sAbsPath))
 
         sLockOwner = self.getLockOwner()
         if not autoLock:

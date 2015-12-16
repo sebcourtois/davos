@@ -94,7 +94,11 @@ def updatePathsToMovie(dryRun=True):
         if not dryRun:
             print shotgundb.sg.update("Version", version["id"], data)
 
-def splitAnimatic(dryRun=True):
+def listPrevizStartedSequences():
+
+    return sorted(set(sh.sequence.upper() for _, sh, _ in iterPrevizStartedShots()))
+
+def splitAnimatic(sSeqList, dryRun=True):
 
     sSplitterDirPath = r"C:\Users\sebcourtois\devspace\git\z2k-pipeline-toolkit\movSplitter"
     sys.path.append(sSplitterDirPath)
@@ -104,11 +108,8 @@ def splitAnimatic(dryRun=True):
     sMovPath = r"Z:\01_PRODUCTION\ANIMATIQUE\ZB_BAB_NEW_VOICES_20151126.mov"
     sEdlPath = r"Z:\01_PRODUCTION\ANIMATIQUE\ZB_BAB_NEW_VOICES_20151126.edl"
 
-    sSeqList = sorted(set(sh.sequence.upper() for _, sh, _ in iterPrevizStartedShots()))
-    sSeqList = sSeqList[3:]
-
     for sSeq in sSeqList:
-        splitMovie(sMovPath, sEdlPath, sSeq, doSplit=not dryRun, exportCsv=not dryRun,
+        splitMovie(sMovPath, sEdlPath, sSeq, doSplit=not dryRun, exportCsv=False,
                    in_bExportInShotFolders=not dryRun)
 
     print sSeqList

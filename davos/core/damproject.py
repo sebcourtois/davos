@@ -395,6 +395,11 @@ class DamProject(object):
                                      .format(" ".join(sPatterns)))
             return False
 
+        drcEntry = self.entryFromPath(sAbsPath, dbNode=False)
+        if drcEntry and drcEntry.isFile():
+            if drcEntry.parentDir().allowFreePublish():
+                return True
+
         data = self.dataFromPath(p)
 
         sSection = data.get("section")
@@ -487,36 +492,41 @@ class DamProject(object):
                 raise
             return entity
 
+        if 'section' not in data:
+            if  fail:
+                raise KeyError("Could not get entity from path: '{}'"
+                               .format(sEntryPath))
+            return None
+
         return self._entityFromPathData(data, fail=fail)
 
     def _entityFromPathData(self, data, fail=True):
 
         entity = None
 
-        sSection = data.get('section')
-        if sSection:
-            if fail:
-                sEntityCls = self.getVar(sSection, "entity_class")
-            else:
-                sEntityCls = self.getVar(sSection, "entity_class", default="")
+        sSection = data['section']
+        if fail:
+            sEntityCls = self.getVar(sSection, "entity_class")
+        else:
+            sEntityCls = self.getVar(sSection, "entity_class", default="")
 
-            if sEntityCls:
-                cls = importClass(sEntityCls, globals(), locals())
-                try:
-                    entity = cls(self, **data)
-                except:
-                    if fail:
-                        raise
+        if sEntityCls:
+            cls = importClass(sEntityCls, globals(), locals())
+            try:
+                entity = cls(self, **data)
+            except:
+                if fail:
+                    raise
+
         return entity
 
     def dataFromPath(self, sEntryPath, library=None):
 
-        drcEntry = self.entryFromPath(sEntryPath, library=library, weak=True,
-                                      dbNode=False)
+        drcEntry = self.entryFromPath(sEntryPath, library=library, dbNode=False)
         if not drcEntry:
             return {}
 
-        if not library:
+        if drcEntry and (not library):
             library = drcEntry.library
 
         sSpace, sSection = self.sectionFromPath(sEntryPath, library=library)

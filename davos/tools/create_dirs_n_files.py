@@ -92,9 +92,6 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList):
 @timer
 def listMissingPathItems(proj, entityType=""):
 
-    shotgundb = proj._shotgundb
-    sg = shotgundb.sg
-
     missingPathItems = []
 
     if not entityType:

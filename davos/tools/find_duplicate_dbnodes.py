@@ -7,7 +7,7 @@ from PySide.QtGui import QTreeWidgetItem, QTreeWidgetItemIterator
 from PySide.QtCore import Qt
 
 from davos.core.damproject import DamProject
-from pytd.util.sysutils import qtGuiApp
+from pytd.util.sysutils import qtGuiApp, toUnicode
 from pytd.gui.dialogs import confirmDialog, QuickTreeDialog
 
 class TreeItem(QTreeWidgetItem):
@@ -58,8 +58,9 @@ def launch(dryRun=True, project=""):
 
             for n in nodes:
 
-                data = tuple(n._data.get(f, "") for f in sFieldList)
-                item = TreeItem(topItem, data)
+                itemData = tuple(toUnicode(n._data.get(f, "")) for f in sFieldList)
+                print itemData
+                item = TreeItem(topItem, itemData)
                 item.setCheckState(0, Qt.Unchecked)
                 item.setData(0, Qt.UserRole, n)
 

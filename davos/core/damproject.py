@@ -825,19 +825,9 @@ class DamProject(object):
         sgVersions = damEntity.findSgVersions(resourceName=sRcName)
         sgVersNames = tuple(d["code"] for d in sgVersions)
 
-        try:
-            sgTaskInfo = headFile._beginPublishSgVersion()
-        except Exception, e:
-            sMsg = "Failed to get Shotgun Task:\n\n" + toStr(e)
-            sResult = confirmDialog(title='WARNING !',
-                                    message=sMsg,
-                                    button=["Continue", "Abort"],
-                                    defaultButton="Continue",
-                                    cancelButton="Abort",
-                                    dismissString="Abort",
-                                    icon="warning")
-            if sResult == "Abort":
-                return
+        sgTaskInfo = headFile._beginPublishSgVersion()
+        if (not sgTaskInfo):
+            raise RuntimeError("No Shotgun Task given or selected !")
 
         newSgVersions = versionFiles[:]
         for i, versFile in enumerate(versionFiles):
@@ -851,7 +841,7 @@ class DamProject(object):
 
             newSgVersions[i] = sgVersion
 
-        return list(v for v in newSgVersions if v)
+        return newSgVersions
 
     def getSgVersion(self, sVersionName):
 
@@ -909,7 +899,7 @@ class DamProject(object):
     def listAllSites(self):
         return ("dmn_paris", "dmn_angouleme", "online", "dream_wall", "pipangai")
 
-    def listAllSgAssets(self):
+    def listAllSgAssets(self, includeOmitted=False):
 
         shotgundb = self._shotgundb
         sg = shotgundb.sg
@@ -923,8 +913,12 @@ class DamProject(object):
             sSectionList.extend(confobj.getVar(sSection, "aliases", ()))
 
         filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
-                   ["sg_status_list", "is_not", "omt"],
-                   ["sg_asset_type", "in", sSectionList]]
+                   ["sg_asset_type", "in", sSectionList]
+                   ]
+
+        if not includeOmitted:
+            filters += [["sg_status_list", "is_not", "omt"],
+                        ]
 
         allSgAstList = sg.find("Asset", filters, ["code", "sg_asset_type", "sg_status_list"],
                                [{'field_name':'sg_asset_type', 'direction':'asc'},
@@ -932,22 +926,36 @@ class DamProject(object):
 
         return allSgAstList
 
-    def listAllSgShots(self):
+    def listAllSgShots(self, includeOmitted=False):
 
         shotgundb = self._shotgundb
         sg = shotgundb.sg
 
         filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
-                   ["sg_status_list", "is_not", "omt"],
                    ["sg_sequence", "is_not", None],
-                   ["sg_sequence.Sequence.sg_status_list", "is_not", "omt"]
                    ]
+
+        if not includeOmitted:
+            filters += [["sg_status_list", "is_not", "omt"],
+                        ["sg_sequence.Sequence.sg_status_list", "is_not", "omt"]
+                        ]
 
         allSgShotList = sg.find("Shot", filters, ["code", "sg_sequence", "sg_status_list"],
                                [{'field_name':'sg_sequence', 'direction':'asc'},
                                 {'field_name':'code', 'direction':'asc'}])
 
         return allSgShotList
+
+    def iterShotDirsNotInSg(self):
+
+        allSgShots = self.listAllSgShots(includeOmitted=True)
+        sSgShotCodeList = tuple(sh["code"] for sh in allSgShots)
+        shotLib = self.getLibrary("public", "shot_lib")
+
+        for seqDir in shotLib.iterChildren():
+            for shotDir in seqDir.iterChildren():
+                if shotDir.name not in sSgShotCodeList:
+                    yield shotDir
 
     def iterAssetPrefixes(self):
         for sSection in self.getVar("asset_lib", "asset_types"):

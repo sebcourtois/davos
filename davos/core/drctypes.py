@@ -1681,9 +1681,15 @@ Wait for the next file synchronization and retry publishing.""".format(self)
                                          moreData=data)
         return sgVersion
 
-    def getSgVersion(self):
+    def getSgVersion(self, create=False):
+
         sVersionName = self.sgVersionName()
-        return self.library.project.getSgVersion(sVersionName)
+        sgVersion = self.library.project.getSgVersion(sVersionName)
+
+        if (sgVersion is None) and create:
+            sgVersion = self.library.project.publishSgVersions([self])[0]
+
+        return sgVersion
 
     def sgVersionName(self):
         return osp.splitext(self.name)[0]

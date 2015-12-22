@@ -516,9 +516,6 @@ class DrcEntry(DrcMetaObject):
         #drcFileList = []
         for sAbsPath in sAbsPathIter:
 
-            print sAbsPath
-            continue
-
             drcFile = library.getEntry(sAbsPath, dbNode=False)
             sDbPath = drcFile.dbPath()
 

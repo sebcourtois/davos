@@ -292,9 +292,10 @@ class DrcEntry(DrcMetaObject):
         if not dbnode:
 
             newData = {} if data is None else data.copy()
-            newData.update({"file":self.dbPath()})
+            sDbPath = self.dbPath()
+            newData.update({"file":sDbPath})
 
-            if kwargs.get("syncRules", True):
+            if (not sDbPath.endswith("/")) and kwargs.get("syncRules", True):
                 try:
                     sRuleList, _ = self.inheritedSyncRules()
                     syncData = self._evalSyncRules(sRuleList)
@@ -490,18 +491,18 @@ class DrcEntry(DrcMetaObject):
             print '    ...inherited from', drcEntry
 
         if applyRules:
-            sPathIter, dbNodeDct = self.__beginApplySyncData()
+            sAbsPathIter, dbNodeDct = self.__beginApplySyncData()
 
         # set sync rules before actually applying sync data on each child nodes
         if not self._setPrpty("syncRules", in_sRuleList):
             return False
 
         if applyRules:
-            self.__applySyncData(syncData, sPathIter, dbNodeDct)
+            self.__applySyncData(syncData, sAbsPathIter, dbNodeDct)
 
         return True
 
-    def __applySyncData(self, syncData, sPathIter, dbNodeDct):
+    def __applySyncData(self, syncData, sAbsPathIter, dbNodeDct):
 
         library = self.library
         proj = library.project
@@ -513,9 +514,12 @@ class DrcEntry(DrcMetaObject):
         numCreated = 0
         toUpdateNodes = []
         #drcFileList = []
-        for sPath in sPathIter:
+        for sAbsPath in sAbsPathIter:
 
-            drcFile = library.getEntry(sPath, dbNode=False)
+            print sAbsPath
+            continue
+
+            drcFile = library.getEntry(sAbsPath, dbNode=False)
             sDbPath = drcFile.dbPath()
 
             bCached = True
@@ -525,7 +529,8 @@ class DrcEntry(DrcMetaObject):
                 bCached = False
 
             if not dbNode:
-                dbNode, _ = drcFile.createDbNode(data=prunedData, check=False,
+                dbNode, _ = drcFile.createDbNode(data=prunedData,
+                                                 check=False,
                                                  syncRules=False)
                 numCreated += 1
                 print "created    ", sDbPath
@@ -585,12 +590,14 @@ class DrcEntry(DrcMetaObject):
 
             return ignoredNames
 
-        sPathIter = iterPaths(self.absPath(), ignoreFiles=ignorePaths,
-                              ignoreDirs=ignorePaths, dirs=False)
+        sAbsPathIter = iterPaths(self.absPath(),
+                                 ignoreFiles=ignorePaths,
+                                 ignoreDirs=ignorePaths,
+                                 dirs=False)
 
         dbNodeDct = self.listChildDbNodes(recursive=True, asDict=True, keyField="file")
 
-        return sPathIter, dbNodeDct
+        return sAbsPathIter, dbNodeDct
 
     def _evalSyncRules(self, in_sRuleList):
 

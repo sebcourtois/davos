@@ -1,8 +1,6 @@
 
 import sys
 import os
-from pytd.util.qtutils import setWaitCursor
-osp = os.path
 import re
 
 import csv
@@ -12,14 +10,16 @@ from PySide import QtGui
 from PySide.QtGui import QTreeWidgetItem, QTreeWidgetItemIterator
 from PySide.QtCore import Qt
 
+from pytd.util.qtutils import setWaitCursor
 from pytd.util.fsutils import pathJoin
-from pytd.util.sysutils import toStr, qtGuiApp, argToTuple, timer
+from pytd.util.sysutils import toStr, qtGuiApp, argToTuple, timer, inDevMode
 from davos.core.damproject import DamProject
 from davos.core.damtypes import DamAsset, DamShot
 from pytd.util.strutils import assertChars
 from pytd.util.utiltypes import OrderedTree
 from pytd.gui.dialogs import QuickTreeDialog, confirmDialog
 
+osp = os.path
 
 class TreeItem(QTreeWidgetItem):
 
@@ -82,7 +82,7 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList):
 
         except Exception, e:
             sError = toStr(e)
-            print "{:<60}: {}".format(sEntityName, sError)
+            print "{}: {}".format(sEntityName, sError)
             yield sEntityName, sError
         else:
             if sMissingPathList:
@@ -108,7 +108,7 @@ def listMissingPathItems(proj, entityType=""):
         print "Assets:", len(allSgAstList)
 
     if bShots:
-        allSgShotList = proj.listAllSgShots()
+        allSgShotList = proj.listAllSgShots(includeOmitted=inDevMode())
         print "Shots:", len(allSgShotList)
 
     if bAssets:

@@ -9,7 +9,7 @@ from PySide.QtCore import QDir
 
 from pytd.gui.dialogs import confirmDialog
 
-from pytd.util.logutils import logMsg
+from pytd.util.logutils import logMsg, forceLog
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
 from pytd.util.fsutils import addEndSlash, pathNorm
 from pytd.util.fsutils import pathReSub
@@ -255,6 +255,7 @@ class DrcEntry(DrcMetaObject):
 
         proj = self.library.project
         sAbsPath = self.absPath()
+
         data = proj.dataFromPath(sAbsPath, library=self.library)
 
         sSection = data.get("section")
@@ -319,7 +320,7 @@ class DrcEntry(DrcMetaObject):
 
         return dbnode, bCreated
 
-    #@timer
+    #@forceLog(log="debug")
     def getDbNode(self, fromDb=True, fromCache=True):
         logMsg(log='all')
 
@@ -485,17 +486,18 @@ class DrcEntry(DrcMetaObject):
         else:
             sRuleList = in_sRuleList
 
-        syncData = self._evalSyncRules(sRuleList)
-        print self, "applies", syncData, "..."
-        if drcEntry:
-            print '    ...inherited from', drcEntry
-
         if applyRules:
+            syncData = self._evalSyncRules(sRuleList)
+            print self, "applies", syncData, "..."
+            if drcEntry:
+                print '    ...inherited from', drcEntry
+
             sAbsPathIter, dbNodeDct = self.__beginApplySyncData()
 
         # set sync rules before actually applying sync data on each child nodes
-        if not self._setPrpty("syncRules", in_sRuleList):
-            return False
+        if in_sRuleList:
+            if not self._setPrpty("syncRules", in_sRuleList):
+                return False
 
         if applyRules:
             self.__applySyncData(syncData, sAbsPathIter, dbNodeDct)

@@ -9,6 +9,7 @@ from pytd.util.fsutils import normCase
 from pytd.util.external import parse
 from pytd.util.sysutils import qtGuiApp, argToTuple
 from pytd.util.strutils import assertChars
+from collections import OrderedDict
 
 
 class DamUser(object):
@@ -150,8 +151,9 @@ class DamEntity(object):
             sDestPathList.append(sEntityDirPath)
 
         if entityDir:
-            entityDir.loadChildDbNodes(recursive=True)
+            entityDir.loadChildDbNodes(recursive=True, noVersions=True)
 
+        syncedDirDct = OrderedDict()
         sSrcPathIter = iterPaths(sTemplatePath, ignoreFiles=ignorePatterns("*.db", ".*"))
         for sSrcPath in sSrcPathIter:
 
@@ -179,15 +181,37 @@ class DamEntity(object):
 
                 sDestPathList.append(sDestPath)
 
-                if not bDryRun:
-                    if bDir:
-                        os.makedirs(pathNorm(sDestPath))
-                    else:
-                        sDirPath = osp.dirname(sDestPath)
-                        if not osp.exists(sDirPath):
+                bDirCreated = True
+                if bDir:
+                    sDirPath = pathNorm(sDestPath)
+                    if not bDryRun:
+                        os.makedirs(sDirPath)
+                else:
+                    sDirPath = osp.dirname(sDestPath)
+                    if not osp.exists(sDirPath):
+                        if not bDryRun:
                             os.makedirs(sDirPath)
+                    else:
+                        bDirCreated = False
 
+                    if not bDryRun:
                         copyFile(sSrcPath, sDestPath, dry_run=bDryRun)
+
+                if bDirCreated:
+                    if not bDryRun:
+                        drcDir = library.getEntry(sDirPath, dbNode=False)
+                    else:
+                        drcDir = library._weakDir(sDirPath, dbNode=False)
+
+                    if drcDir not in syncedDirDct:
+                        sSyncRules = drcDir.getParam("default_sync_rules", "")
+                        if sSyncRules:
+                            syncedDirDct[drcDir] = sSyncRules
+
+        for drcDir, sSyncRules in reversed(syncedDirDct.items()):
+            #print drcDir, "default_sync_rules:", sSyncRules
+            if not bDryRun:
+                drcDir.setSyncRules([sSyncRules], applyRules=True)
 
         if log and sDestPathList:
             sAction = "Creating" if not bDryRun else "Missing"

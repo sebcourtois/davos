@@ -522,7 +522,7 @@ class DamProject(object):
 
     def dataFromPath(self, sEntryPath, library=None):
 
-        drcEntry = self.entryFromPath(sEntryPath, library=library, dbNode=False)
+        drcEntry = self.entryFromPath(sEntryPath, library=library, dbNode=False, weak=True)
         if not drcEntry:
             return {}
 
@@ -539,28 +539,43 @@ class DamProject(object):
 
         sPublicPath = pubEntry.absPath()
         sPubPathDirs = pathSplitDirs(sPublicPath)
-        numDirs = len(sPubPathDirs)
+        numPubDirs = len(sPubPathDirs)
 
-        sRcPathList = sorted(self.iterRcPaths("public", sSection, resVars=False),
-                             key=lambda x: len(x[1]),
+        def getNumDirs(sRcPath):
+            n = len(pathSplitDirs(sRcPath))
+            if n == numPubDirs:
+                return sys.maxint
+            else:
+                return n
+
+        sRcPathList = sorted(self.iterRcPaths("public", sSection, resVars=True),
+                             key=lambda x: getNumDirs(x[1]),
                              reverse=True)
 
         parseRes = None
+        sMatchRcName = ""
+        #print sPublicPath
         for sRcName, sRcPath in sRcPathList:
-
+            #print "    " + sRcPath
             parseRes = pathParse(sRcPath, sPublicPath)
             if parseRes and parseRes.named:
-                break
+                if numPubDirs == len(pathSplitDirs(sRcPath)):
+                    sMatchRcName = sRcName
+                    #print sRcName
+                    break
 
         if not parseRes:
             return {}
 
-        data = parseRes.named
+        data = parseRes.named.copy()
         data["section"] = sSection
         data["space"] = sSpace
 
-        if numDirs == len(pathSplitDirs(sRcPath)):
-            data["resource"] = sRcName
+        if sMatchRcName:
+            sRcPath = self.getPath("public", sSection, sMatchRcName, resVars=False)
+            parseRes = pathParse(sRcPath, sPublicPath)
+            data.update((k, v) for k, v in parseRes.named.iteritems() if k not in data)
+            data["resource"] = sMatchRcName
 
         return data
 
@@ -897,7 +912,7 @@ class DamProject(object):
         return self._db.findNodes(sFullQuery, **kwargs)
 
     def listAllSites(self):
-        return ("dmn_paris", "dmn_angouleme", "online", "dream_wall", "pipangai")
+        return self.getVar("project", "all_sync_sites")
 
     def listAllSgAssets(self, includeOmitted=False):
 

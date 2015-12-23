@@ -2,7 +2,10 @@
 import argparse
 
 import os
-os.environ["PYTHONINSPECT"] = "1"
+
+from pytd.util.sysutils import inDevMode, timer, toStr
+from pytd.util.qtutils import setWaitCursor
+from pytd.util.logutils import logMsg
 
 try:
     import davos_env
@@ -28,7 +31,8 @@ while not proj:
 print ""
 print (" Project: '{}' ".format(sProject)).center(80, "-")
 
-def deleteJunkDbNodes(dryRun=True):
+def deleteJunkDirDbNodes(dryRun=True):
+
     dirNodes = proj._db.findNodes("file:/^/zomb/.+/$/")
     ruledNodePaths = tuple(n.file for n in dirNodes if n.getField("sync_rules"))
 
@@ -43,4 +47,81 @@ def deleteJunkDbNodes(dryRun=True):
         else:
             print n.file
         c += 1
+
     print len(dirNodes), c, len(ruledNodePaths)
+
+@setWaitCursor
+@timer
+def setDefaultSyncRules(proj, entityType=""):
+
+    syncedPathItems = []
+
+    if not entityType:
+        sEntityTypes = ("asset", "shot")
+    else:
+        sEntityTypes = argToTuple(entityType)
+
+    bAssets = "asset" in sEntityTypes
+    bShots = "shot" in sEntityTypes
+
+    if bAssets:
+        allSgAstList = proj.listAllSgAssets(includeOmitted=inDevMode())
+#        allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
+        print "Assets:", len(allSgAstList)
+
+    if bShots:
+        allSgShotList = proj.listAllSgShots(includeOmitted=inDevMode())
+        print "Shots:", len(allSgShotList)
+
+    if bAssets:
+        syncedPathItems = list(iterSyncedResource(proj, "asset", allSgAstList))
+
+    if bShots:
+        syncedPathItems.extend(iterSyncedResource(proj, "shot", allSgShotList))
+
+    seqDirSet = set(e.getResource("public", dbNode=False).parentDir()
+                    for e, _, _ in syncedPathItems)
+
+    for seqDir in seqDirSet:
+        print seqDir, "loadChildDbNodes"
+        seqDir.loadChildDbNodes(recursive=True, noVersions=True)
+
+    for damEntity, sAbsPath, sSyncRules in reversed(syncedPathItems):
+        drcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
+        dbNode = drcEntry.getDbNode(fromDb=False)
+        if dbNode and dbNode.getField("sync_rules"):
+            continue
+        print sAbsPath, sSyncRules
+        drcEntry.setSyncRules([sSyncRules])
+
+def iterSyncedResource(proj, sEntityType, sgEntityList):
+
+    if sEntityType == "asset":
+        EntityCls = DamAsset
+    elif sEntityType == "shot":
+        EntityCls = DamShot
+    else:
+        raise ValueError("Invalid entity type: '{}'.".format(sEntityType))
+
+    #library = proj.getLibrary("public", EntityCls.libraryName)
+
+    numEntity = len(sgEntityList)
+    for i, sgEntity in enumerate(sgEntityList):
+
+        sEntityName = sgEntity["code"]
+
+        print "{}/{} - {}".format(i + 1, numEntity, sEntityName)
+
+        try:
+            damEntity = EntityCls(proj, name=sEntityName)
+        except Exception as e:
+            logMsg(toStr(e), warning=True)
+            continue
+
+        sSection = damEntity.confSection
+        pathIter = proj.iterRcPaths("public", sSection, tokens=vars(damEntity))
+        for sRcName, sAbsPath in pathIter:
+            sSyncRules = proj.getRcParam(sSection, sRcName, "default_sync_rules", "")
+            if sSyncRules and osp.exists(sAbsPath):
+                #print damEntity, sRcName, sSyncRules
+                yield damEntity, sAbsPath, sSyncRules

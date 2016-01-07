@@ -17,7 +17,7 @@ from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
 
 from .drclibrary import DrcLibrary
-from .damtypes import DamUser
+from .damtypes import DamUser, DamAsset
 from .authtypes import HellAuth
 from .utils import getConfigModule
 from .dbtypes import DrcDb
@@ -263,6 +263,9 @@ class DamProject(object):
                        conflict=sConflict, usingFunc=envFunc)
 
         print ''
+
+    def getAsset(self, sAstName):
+        return DamAsset(self, name=sAstName)
 
     def getLibrary(self, sSpace, sLibName):
         logMsg(log='all')

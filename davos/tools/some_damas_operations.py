@@ -52,7 +52,7 @@ def deleteJunkDirDbNodes(dryRun=True):
 
 @setWaitCursor
 @timer
-def setDefaultSyncRules(proj, entityType=""):
+def setDefaultSyncRules(proj, entityType="", dryRun=True):
 
     syncedPathItems = []
 
@@ -87,12 +87,16 @@ def setDefaultSyncRules(proj, entityType=""):
         seqDir.loadChildDbNodes(recursive=True, noVersions=True)
 
     for damEntity, sAbsPath, sSyncRules in reversed(syncedPathItems):
+
         drcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
         dbNode = drcEntry.getDbNode(fromDb=False)
+
         if dbNode and dbNode.getField("sync_rules"):
             continue
+
         print sAbsPath, sSyncRules
-        drcEntry.setSyncRules([sSyncRules])
+        if not dryRun:
+            drcEntry.setSyncRules([sSyncRules])
 
 def iterSyncedResource(proj, sEntityType, sgEntityList):
 

@@ -944,7 +944,7 @@ class DamProject(object):
 
         return allSgAstList
 
-    def listAllSgShots(self, includeOmitted=False):
+    def listAllSgShots(self, includeOmitted=False, moreFilters=None, moreFields=None):
 
         shotgundb = self._shotgundb
         sg = shotgundb.sg
@@ -958,7 +958,14 @@ class DamProject(object):
                         ["sg_sequence.Sequence.sg_status_list", "is_not", "omt"]
                         ]
 
-        allSgShotList = sg.find("Shot", filters, ["code", "sg_sequence", "sg_status_list"],
+        if moreFilters:
+            filters.extend(moreFilters)
+
+        fields = ["code", "sg_sequence", "sg_status_list"]
+        if moreFields:
+            fields.extend(moreFields)
+
+        allSgShotList = sg.find("Shot", filters, fields,
                                [{'field_name':'sg_sequence', 'direction':'asc'},
                                 {'field_name':'code', 'direction':'asc'}])
 

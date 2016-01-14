@@ -1368,11 +1368,13 @@ Wait for the next file synchronization and retry publishing."""
 
         # first, get all needed infos from user or inputs
         try:
-            infos = self.beginPublish(sSrcFilePath, **kwargs)
-            if infos is None:
+            prePublishInfos = self.beginPublish(sSrcFilePath, **kwargs)
+            if prePublishInfos is None:
                 return newVersFile, sgVersion
 
-            sComment, iNextVers, sgTask = infos
+            sComment = prePublishInfos["comment"]
+            iNextVers = prePublishInfos["version"]
+            sgTask = prePublishInfos["sgTask"]
 
             curVersFile = self.getVersionFile(self.currentVersion, weak=False)
 
@@ -1545,7 +1547,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             if not sComment:
                 raise RuntimeError("Comment has NOT been provided !")
 
-        return sComment, iNextVers, sgTaskInfo
+        return {"comment":sComment,
+                "version":iNextVers,
+                "sgTask":sgTaskInfo,
+                }
 
     def _abortPublish(self, err, versionFile=None, sgVersion=None):
 

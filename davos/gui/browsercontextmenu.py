@@ -61,7 +61,7 @@ class BrowserContextMenu(BaseContextMenu):
 
         { "label":"Shotgun Page"        , "menu": "Go To"   , "fnc":self.showShotgunPage                },
         { "label":"Private Location"    , "menu": "Go To"   , "fnc":self.showPrivateLoc                 },
-        { "label":"Location"            , "menu": "Go To"   , "fnc":self.showLocation       , "dev":True},
+        { "label":"Public Location"     , "menu": "Go To"   , "fnc":self.showLocation       , "dev":True},
 
         { "label":"Asset"               , "menu": "Add New" , "fnc":self.createNewAsset     , "dev":True},
         { "label":"Directory"           , "menu": "Add New" , "fnc":self.createNewDirectory     },

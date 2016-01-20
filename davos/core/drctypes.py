@@ -1260,7 +1260,7 @@ Wait for the next file synchronization and retry publishing."""
                 pubFile = pubDir.library.getEntry(sPubFilePath, **kwargs)
 
         if (not pubFile) and fail:
-            raise RuntimeError("Could not get public file for '{}'"
+            raise RuntimeError("Could not get public file from '{}'"
                                .format(self.absPath()))
 
         return pubFile

@@ -116,8 +116,11 @@ class DrcEntry(DrcMetaObject):
 
         fileInfo.setCaching(False)
 
-    def parentDir(self):
-        return self.library.getEntry(self.relDirPath(), dbNode=False)
+    def parentDir(self, weak=True):
+        if weak:
+            return self.library._weakDir(self.relDirPath(), dbNode=False)
+        else:
+            return self.library.getEntry(self.relDirPath(), dbNode=False)
 
     #@timer
     def refresh(self, **kwargs):
@@ -965,7 +968,7 @@ class DrcFile(DrcEntry):
 
         proj = self.library.project
 
-        assert versionFromName(self.name) is None, "File is already a version !"
+        assert not self.isVersionFile(), "File is already a version !"
 
         try:
             proj.isEditableResource(self.absPath(), assertion=True)
@@ -996,7 +999,7 @@ Wait for the next file synchronization and retry publishing."""
         else:
             iDbVers = self.currentVersion
             versionFile = self.getLatestBackupFile()
-            iFsVers = versionFromName(versionFile.name) if versionFile else 0
+            iFsVers = versionFile.versionFromName() if versionFile else 0
 
             if iDbVers == iFsVers:
 
@@ -1320,6 +1323,7 @@ Wait for the next file synchronization and retry publishing."""
 
         assert privFile.isPrivate(), "File must live in a PRIVATE library !"
         assert not privFile.isReadOnly(), "File is READ-ONLY !"
+        assert not privFile.isVersionFile(), "File is already a version !"
 
         p = privFile.absPath()
         self._assertNewVersion(p)
@@ -1330,7 +1334,7 @@ Wait for the next file synchronization and retry publishing."""
             raise AssertionError("Bad filename pattern: Expected '{}', got '{}'"
                                  .format(sPattern, sSrcFilename))
 
-        iPrivVers = versionFromName(privFile.name)
+        iPrivVers = privFile.versionFromName()
         iNxtVers = (self.currentVersion + 1) if version is None else version
 
         if iPrivVers < iNxtVers:
@@ -1664,7 +1668,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
     def createSgVersion(self, in_sgTask, comment=""):
 
         assert self.isPublic(), 'File is NOT PUBLIC !'
-        assert versionFromName(self.name) is not None, "File is NOT a VERSION !"
+        assert self.isVersionFile(), "File is NOT a VERSION !"
 
         proj = self.library.project
 
@@ -1714,7 +1718,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
     def getVersionFile(self, iVersion, weak=False, fail=False):
 
         assert self.isPublic(), "File is NOT PUBLIC !"
-        assert versionFromName(self.name) is None, "File is already a version !"
+        assert not self.isVersionFile(), "File is already a version !"
 
         if iVersion == -1:
             iVersion = self.currentVersion
@@ -1734,7 +1738,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
     def getHeadFile(self, fail=False):
 
-        assert versionFromName(self.name) is not None, "File is NOT a VERSION !"
+        assert self.isVersionFile(), "File is NOT a VERSION !"
 
         sFilename , sExt = osp.splitext(self.name)
 
@@ -1901,6 +1905,9 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
     def isReadOnly(self):
         return ("readonly" in self.name)
+
+    def isVersionFile(self):
+        return (self.parentDir(weak=True) == self.getBackupDir(weak=True))
 
     def imagePath(self):
         sRoot, sExt = osp.splitext(self.absPath())

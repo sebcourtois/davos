@@ -7,6 +7,7 @@ from pytd.util.logutils import logMsg
 from pytd.util.sysutils import importModule
 from fnmatch import fnmatch
 from pytd.util.fsutils import pathSplitDirs
+from pytd.util.strutils import padded
 
 
 _interDashesRgx = re.compile(r'-([a-z][0-9]+)')
@@ -26,6 +27,13 @@ def getConfigModule(sProjectName):
 def versionFromName(sFileName):
     vers = findVersionFields(sFileName)
     return int(vers[0].strip('v')) if vers else None
+
+def mkVersionSuffix(v):
+
+    if not isinstance(v, int):
+        raise TypeError("argument must be of type <int>. Got {}.".format(type(v)))
+
+    return "".join(('-v', padded(v)))
 
 def findVersionFields(s):
     return _interDashesRgx.findall(s)

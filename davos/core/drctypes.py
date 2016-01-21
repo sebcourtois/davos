@@ -4,6 +4,7 @@ import os.path as osp
 from datetime import datetime, timedelta
 import filecmp
 from fnmatch import fnmatch
+import shutil
 
 from PySide.QtCore import QDir
 
@@ -12,7 +13,7 @@ from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg, forceLog
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
 from pytd.util.fsutils import addEndSlash, pathNorm
-from pytd.util.fsutils import pathReSub
+from pytd.util.fsutils import pathReSub, pathSplitDirs
 from pytd.util.fsutils import sha1HashFile
 from pytd.util.fsutils import iterPaths
 from pytd.util.qtutils import toQFileInfo
@@ -20,7 +21,7 @@ from pytd.util.qtutils import setWaitCursor
 from pytd.util.strutils import padded
 from pytd.util.external import parse
 from pytd.util.sysutils import toStr, hostApp, qtGuiApp#, timer
-from pytd.util.sysutils import toTimestamp, inDevMode
+from pytd.util.sysutils import toTimestamp, inDevMode, getCaller
 from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
 
@@ -31,9 +32,9 @@ from .utils import versionFromName
 from .locktypes import LockFile
 
 from pytd.util import fsutils
-import shutil
-copyFile = setWaitCursor(fsutils.copyFile)
+from davos.core.utils import mkVersionSuffix
 
+copyFile = setWaitCursor(fsutils.copyFile)
 
 _COPY_PRIV_SPACE_MSG = """
 You have {0} version of '{1}':
@@ -1066,7 +1067,10 @@ Wait for the next file synchronization and retry publishing."""
 
     def makeEditSuffix(self, v=None, w=None):
 
-        sVersion = self.versionSuffix(v)
+        if v is None:
+            v = self.currentVersion + 1
+
+        sVersion = mkVersionSuffix(v)
 
         if w is not None:
             if isinstance(w, basestring):
@@ -1248,12 +1252,14 @@ Wait for the next file synchronization and retry publishing."""
         pubDir = privDir.getHomonym('public', weak=weak)
         if pubDir:
 
-            sPrivFilename , sExt = osp.splitext(self.name)
-
             sPubDirPath = pubDir.absPath()
-            sPubFilename = sPrivFilename.split('-v')[0] + sExt
-            sPubFilePath = pathJoin(sPubDirPath, sPubFilename)
 
+            sPubFilename = self.strippedName()
+            if (privDir == self.getBackupDir(weak=True)):
+                v = self.versionFromName()
+                sPubFilename = pathSuffixed(sPubFilename, mkVersionSuffix(v))
+
+            sPubFilePath = pathJoin(sPubDirPath, sPubFilename)
             if weak:
                 pubFile = pubDir.library._weakFile(sPubFilePath, **kwargs)
             else:
@@ -1328,12 +1334,12 @@ Wait for the next file synchronization and retry publishing."""
         iNxtVers = (self.currentVersion + 1) if version is None else version
 
         if iPrivVers < iNxtVers:
-            msg = ("Your version {} is OBSOLETE ! You should be editing v{}."
+            msg = ("A v{} has already been published. You should be editing v{}."
                    .format(iPrivVers, iNxtVers))
             raise AssertionError(msg)
 
         elif iPrivVers > iNxtVers:
-            msg = ("Got unexpected version {} ! You should be editing v{}."
+            msg = ("Got unexpected version {}. You should be editing v{}."
                    .format(iPrivVers, iNxtVers))
             raise AssertionError(msg)
 
@@ -1812,12 +1818,25 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
         return True
 
-    def getBackupDir(self):
-        backupDir = self.library.getEntry(self.backupDirPath(), dbNode=False)
+    def getBackupDir(self, weak=False):
+        if weak:
+            backupDir = self.library._weakDir(self.backupDirPath(), dbNode=False)
+        else:
+            backupDir = self.library.getEntry(self.backupDirPath(), dbNode=False)
+
         return backupDir
 
     def backupDirPath(self):
-        return pathJoin(self.absDirPath(), "_version")
+
+        sVersionDirName = "_version"
+
+        sDirPath = self.absDirPath()
+        sDirList = pathSplitDirs(sDirPath)
+
+        if osp.normcase(sDirList[-1]) == osp.normcase(sVersionDirName):
+            return sDirPath
+
+        return pathJoin(self.absDirPath(), sVersionDirName)
 
     def setLocked(self, bLock, **kwargs):
         logMsg(log='all')
@@ -1874,7 +1893,11 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         return self.nameFromVersion(v)
 
     def nameFromVersion(self, v):
-        return pathSuffixed(self.name, self.versionSuffix(v))
+        return pathSuffixed(self.name, mkVersionSuffix(v))
+
+    def strippedName(self):
+        sBaseName, sExt = osp.splitext(self.name)
+        return sBaseName.split('-v')[0] + sExt
 
     def isReadOnly(self):
         return ("readonly" in self.name)

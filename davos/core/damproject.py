@@ -734,11 +734,11 @@ class DamProject(object):
 
     def assertEditedVersion(self, sSrcFilePath):
 
-        mainPrivFile = self.entryFromPath(sSrcFilePath, space="private", fail=True)
-        mainPubFile = mainPrivFile.getPublicFile(fail=True)
-        mainPubFile.assertEditedVersion(mainPrivFile)
+        privFile = self.entryFromPath(sSrcFilePath, space="private", fail=True)
+        pubFile = privFile.getPublicFile(fail=True)
+        pubFile.assertEditedVersion(privFile)
 
-        return mainPrivFile, mainPubFile
+        return privFile, pubFile
 
     def publishDependencies(self, sDepType, damEntity, sDepPathList, sComment, **kwargs):
 

@@ -1384,7 +1384,8 @@ Wait for the next file synchronization and retry publishing."""
 
             sComment = prePublishInfos["comment"]
             iNextVers = prePublishInfos["version"]
-            sgTask = prePublishInfos["sgTask"]
+            sgVersionData = prePublishInfos["sg_version_data"]
+            sgTask = sgVersionData["sg_task"]
 
             curVersFile = self.getVersionFile(self.currentVersion, weak=False)
 
@@ -1417,7 +1418,7 @@ Wait for the next file synchronization and retry publishing."""
             bSgMandatory = self.library.project.getVar("project",
                                                        "sg_versions_mandatory", False)
             try:
-                sgVersion = newVersFile.createSgVersion(sgTask, sComment)
+                sgVersion = newVersFile.createSgVersion(sgVersionData, sComment)
                 if not sgVersion:
                     raise RuntimeError("No Shotgun Version created !")
             except Exception as e:
@@ -1508,8 +1509,11 @@ Continue publishing WITHOUT Shotgun Version ??"
         return newVersFile, sgVersion
 
     def beginPublish(self, sSrcFilePath, comment="", autoLock=False, version=None,
-                     sgTask=None, withSgVersion=True, checkLock=True):
+                     sgTask=None, withSgVersion=True, checkLock=True, sgVersionData=None):
         logMsg(log='all')
+
+        if sgVersionData is None:
+            sgVersionData = {'sg_task':sgTask}
 
         if checkLock:
             self.ensureLocked(autoLock=autoLock)
@@ -1523,14 +1527,13 @@ Continue publishing WITHOUT Shotgun Version ??"
                         .format(self.currentVersion, version))
                 raise ValueError(sMsg)
 
-        sgTaskInfo = None
         bSgVersion = self.getParam('create_sg_version', False) if withSgVersion else False
         if bSgVersion:
             bSgMandatory = self.library.project.getVar("project",
                                                        "sg_versions_mandatory", False)
             try:
-                sgTaskInfo = self._beginPublishSgVersion(sgTask)
-                if bSgMandatory and (not sgTaskInfo):
+                sgVersionData = self._beginPublishSgVersion(sgVersionData)
+                if bSgMandatory and (not sgVersionData):
                     raise RuntimeError("No Shotgun Task given or selected !")
             except Exception as e:
                 if bSgMandatory:
@@ -1559,7 +1562,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         return {"comment":sComment,
                 "version":iNextVers,
-                "sgTask":sgTaskInfo,
+                "sg_version_data":sgVersionData
                 }
 
     def _abortPublish(self, err, versionFile=None, sgVersion=None):
@@ -1597,28 +1600,98 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 Wait for the next file synchronization and retry publishing.""".format(self)
             raise AssertionError(sMsg)
 
-    def _beginPublishSgVersion(self, sgTask=None):
+    def _beginPublishSgVersion(self, versionData=None):
+
+        if versionData is None:
+            versionData = {}
+
+        sgTask = versionData.get("sg_task")
 
         if not sgTask:
             damEntity = self.getEntity(fail=True)
             sTaskList = self.getParam("sg_tasks", default=[])
             if len(sTaskList) == 1:
-                sgTaskInfo = damEntity._sgTaskFromCode(sTaskList[0], fail=True)
+                sgTask = damEntity._sgTaskFromCode(sTaskList[0], fail=True)
             else:
                 sStepCodes = self.getParam('sg_steps', None)
-                sgTaskInfo = damEntity.chooseSgTask(sStepCodes, fromList=sTaskList)
+                sgTask = damEntity.chooseSgTask(sStepCodes, fromList=sTaskList)
 
         elif isinstance(sgTask, dict):
-            sgTaskInfo = sgTask
-
+            pass
         elif isinstance(sgTask, basestring):
             damEntity = self.getEntity(fail=True)
-            sgTaskInfo = damEntity._sgTaskFromCode(sgTask, fail=True)
+            sgTask = damEntity._sgTaskFromCode(sgTask, fail=True)
         else:
             raise TypeError("'sgTask' kwarg must be {} or {}. Got {}."
                             .format(dict, basestring, type(sgTask)))
 
-        return sgTaskInfo
+        versionData["sg_task"] = sgTask
+
+        self._setNewSgVersionStatus(versionData)
+
+        return versionData
+
+    def _setNewSgVersionStatus(self, versionData):
+
+        proj = self.library.project
+        shotgundb = proj._shotgundb
+
+        if versionData.get("sg_status_list", ""):
+            return versionData
+
+        sgTask = versionData["sg_task"]
+        sTaskName = sgTask["content"]
+        taskConf = proj.getVar("project", "sg_tasks_settings", {}).get(sTaskName.lower(), {})
+
+        sValidStatusList = shotgundb.getAvailableStatuses("Version", "sg_status_list").keys()
+
+        sConfStatus = self.getParam("sg_status", default="")
+        if not sConfStatus:
+
+            sConfStatusList = proj.getVar("project", "sg_publish_statuses")
+            sStatusNameList = list(shotgundb.getStatus(s)["name"] for s in sConfStatusList
+                                   if s in sValidStatusList)
+
+            sMsg = "Choose a status for new version:"
+            if qtGuiApp():
+                from PySide import QtGui
+                sStatusName, bOk = QtGui.QInputDialog.getItem(None, "Make your choice !",
+                                                              sMsg, sStatusNameList,
+                                                              current=0,
+                                                              editable=False)
+                if not bOk:
+                    raise RuntimeError("No status selected !")
+            else:
+                sChoiceList = sStatusNameList + ["Cancel"]
+                sMsg += "({})".format("|".join(sChoiceList))
+                sChoice = ""
+                while sChoice not in sChoiceList:
+                    sChoice = raw_input(sMsg)
+
+                if sChoice == "Cancel":
+                    raise RuntimeError("No status selected !")
+
+                sStatusName = sChoice
+
+            sStatusCode = shotgundb.getStatus(sStatusName)["code"]
+
+        else:
+            sStatusCode = shotgundb.getStatus(sConfStatus)["code"]
+            if sStatusCode not in sValidStatusList:
+                raise ValueError("Unexpected status: '{}'. Valid statuses: {}"
+                                 .format(sStatusCode, sValidStatusList))
+
+        versionData["sg_status_list"] = sStatusCode
+
+        if sStatusCode == "wfa" and taskConf.get("upd_status_art", False):
+            sValidStatusList = shotgundb.getAvailableStatuses("Version", "sg_status_art")
+            if sStatusCode in sValidStatusList:
+                versionData["sg_status_art"] = sStatusCode
+#            else:
+#                raise ValueError("Unexpected art status: '{}'. Valid statuses: {}"
+#                                 .format(sStatusCode, sValidStatusList))
+
+        return versionData
 
     def _createVersionFile(self, sSrcFilePath, iVersion, sComment,
                           saveChecksum=False, checksum=""):
@@ -1665,14 +1738,16 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
         return versionFile
 
-    def createSgVersion(self, in_sgTask, comment=""):
+    def createSgVersion(self, in_versionData, comment=""):
 
         assert self.isPublic(), 'File is NOT PUBLIC !'
         assert self.isVersionFile(), "File is NOT a VERSION !"
 
         proj = self.library.project
 
-        sgTask = in_sgTask.copy()
+        versionData = in_versionData.copy()
+        sgTask = versionData.pop("sg_task").copy()
+
         if "entity" not in sgTask:
             raise ValueError("'sgTask' arg must contain an 'entity' key !")
 
@@ -1683,23 +1758,32 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         if not comment:
             sComment = self.comment
 
-        data = {"created_at":self.dbMtime}
+        versionData.update({"created_at":self.dbMtime})
 
         filters = [["created_at", "less_than", self.dbMtime]]
         prevSgVersList = proj.findSgVersions(sgEntity, baseName=self.baseName,
-                                            moreFilters=filters, limit=1)
+                                             moreFilters=filters, limit=1)
         if prevSgVersList:
             prevSgVers = prevSgVersList[0]
             sgRelease = prevSgVers["sg_current_release_version"]
             if sgRelease:
-                data["sg_current_release_version"] = sgRelease
+                versionData["sg_current_release_version"] = sgRelease
 
         sgVersion = proj.createSgVersion(sVersionName,
                                          sgEntity,
                                          sgTask,
                                          sComment,
                                          self.envPath(),
-                                         moreData=data)
+                                         moreData=versionData)
+
+        sStatus = sgVersion.get("sg_status_list")
+        if sStatus == "wfa":
+            taskData = {"sg_status_list":"wfa"}
+            try:
+                proj.updateSgEntity(sgTask, **taskData)
+            except Exception as e:
+                logMsg(toStr(e), warning=True)
+
         return sgVersion
 
     def getSgVersion(self, create=False):

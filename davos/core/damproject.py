@@ -12,7 +12,8 @@ from pytd.util.fsutils import pathReSub
 from pytd.util.fsutils import pathSplitDirs, pathParse
 from pytd.util.strutils import findFmtFields
 from pytd.util.sysutils import hostSetEnvFunc, toStr#, getCaller
-from pytd.util.sysutils import argToTuple, importClass, hostApp, updEnv
+from pytd.util.sysutils import argToTuple, importClass, updEnv
+from pytd.util.sysutils import hostApp, qtGuiApp
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
 
@@ -808,8 +809,10 @@ class DamProject(object):
         if not shotgundb:
             return None
 
-        return shotgundb.createVersion(sgEntity["type"], sgEntity, sVersionName, sgTask,
-                                       sComment, sFilePath, **kwargs)
+        sgVersion = shotgundb.createVersion(sgEntity["type"], sgEntity,
+                                            sVersionName, sgTask,
+                                            sComment, sFilePath, **kwargs)
+        return sgVersion
 
     @setWaitCursor
     def uploadSgVersion(self, sgVersion, sMediaPath):
@@ -843,8 +846,9 @@ class DamProject(object):
         sgVersions = damEntity.findSgVersions(resourceName=sRcName)
         sgVersNames = tuple(d["code"] for d in sgVersions)
 
-        sgTaskInfo = headFile._beginPublishSgVersion()
-        if (not sgTaskInfo):
+        sgVersionData = headFile._beginPublishSgVersion()
+        sgTask = sgVersionData.get("sg_task")
+        if (not sgTask):
             raise RuntimeError("No Shotgun Task given or selected !")
 
         newSgVersions = versionFiles[:]
@@ -854,7 +858,7 @@ class DamProject(object):
             if versFile.sgVersionName() in sgVersNames:
                 print "Shotgun Version already exists for {}.".format(versFile)
             else:
-                sgVersion = versFile.createSgVersion(sgTaskInfo)
+                sgVersion = versFile.createSgVersion(sgVersionData)
                 print "created shotgun version", sgVersion
 
             newSgVersions[i] = sgVersion

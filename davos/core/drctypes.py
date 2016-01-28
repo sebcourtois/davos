@@ -1662,15 +1662,21 @@ Wait for the next file synchronization and retry publishing.""".format(self)
                 if not bOk:
                     raise RuntimeError("No status selected !")
             else:
-                sChoiceList = sStatusNameList + ["Cancel"]
-                sMsg += "({})".format("|".join(sChoiceList))
-                sChoice = ""
-                while sChoice not in sChoiceList:
-                    sChoice = raw_input(sMsg)
+                sChoiceList = ["Cancel"] + sStatusNameList
+                for i, s in enumerate(sChoiceList):
+                    sMsg += "\n{:>3} - {}".format(i, s)
+                sMsg += '\n'
 
-                if sChoice == "Cancel":
-                    raise RuntimeError("No status selected !")
+                iChoice = -1
+                iChoiceList = range(len(sChoiceList))
+                while iChoice not in iChoiceList:
+                    try:
+                        iChoice = int(raw_input(sMsg))
+                    except ValueError:
+                        iChoice = -1
+                        continue
 
+                sChoice = sChoiceList[iChoice]
                 sStatusName = sChoice
 
             sStatusCode = shotgundb.getStatus(sStatusName)["code"]

@@ -327,7 +327,7 @@ class DamEntity(object):
         if len(sgTaskList) == 1:
             taskNameOrInfo = sgTaskList[0]
         else:
-            sTaskList = list(d['content'] for d in sgTaskList)
+            sTaskList = list(d['step']['name'] + ' | ' + d['content'] for d in sgTaskList)
             sgTaskDct = dict(zip(sTaskList, sgTaskList))
 
             if in_sTaskList:
@@ -348,11 +348,21 @@ class DamEntity(object):
                 if not bOk:
                     raise RuntimeError("No task selected !")
             else:
-                sChoiceList = sTaskChoiceList + ["Cancel"]
-                sMsg += "({})".format("|".join(sChoiceList))
-                sChoice = ""
-                while sChoice not in sChoiceList:
-                    sChoice = raw_input(sMsg)
+                sChoiceList = ["Cancel"] + sTaskChoiceList
+                for i, s in enumerate(sChoiceList):
+                    sMsg += "\n{:>3} - {}".format(i, s)
+                sMsg += '\n'
+
+                iChoice = -1
+                iChoiceList = range(len(sChoiceList))
+                while iChoice not in iChoiceList:
+                    try:
+                        iChoice = int(raw_input(sMsg))
+                    except ValueError:
+                        iChoice = -1
+                        continue
+
+                sChoice = sChoiceList[iChoice]
 
                 if sChoice == "Cancel":
                     raise RuntimeError("No task selected !")

@@ -191,8 +191,9 @@ class DrcLibrary(DrcDir):
         bEndSlash = sAbsPath.endswith("/")
 
         sLibAbsPath = self.absPath()
-        sProjDmsPath = self.project.getVar("project", "damas_root_path")
-        sLibDmsPath = pathJoin(sProjDmsPath, self.name)
+        #sProjDbPath = self.project.getVar("project", "damas_root_path")
+        sProjDbPath = self.project.getPath(self.space, "damas")
+        sLibDmsPath = pathJoin(sProjDbPath, self.name)
         sDbPath = pathReSub('^' + sLibAbsPath, sLibDmsPath, sAbsPath)
 
         if bEndSlash:

@@ -359,7 +359,7 @@ class DrcEntry(DrcMetaObject):
 
         self.library._addDbNodeToCache(dbnode)
         if refresh:
-            self.refresh(simple=True)
+            self.refresh(simple=True, dbNode=False)
 
     #@timer
     def loadChildDbNodes(self, **kwargs):
@@ -1299,6 +1299,29 @@ Wait for the next file synchronization and retry publishing."""
         sFilePath = pathJoin(backupDir.absPath(), sEntryList[0])
         return self.library.getEntry(sFilePath, dbNode=False)
 
+    def listVersionFiles(self):
+
+        fileList = []
+
+        backupDir = self.getBackupDir()
+        if not backupDir:
+            return fileList
+
+        sNameFilter = pathSuffixed(self.name, '-v', '*')
+        sEntryList = backupDir._qdir.entryList((sNameFilter,),
+                                               filters=QDir.Files,
+                                               sort=(QDir.Name | QDir.Reversed))
+        if not sEntryList:
+            return fileList
+
+        getEntry = self.library.getEntry
+
+        for sEntry in sEntryList:
+            p = pathJoin(backupDir.absPath(), sEntry)
+            fileList.append(getEntry(p, dbNode=False))
+
+        return fileList
+
     def getLatestEditFile(self):
 
         privDir = self.getPrivateDir()
@@ -1805,7 +1828,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
     def sgVersionName(self):
         return osp.splitext(self.name)[0]
 
-    def getVersionFile(self, iVersion, weak=False, fail=False):
+    def getVersionFile(self, iVersion, weak=False, fail=False, dbNode=True):
 
         assert self.isPublic(), "File is NOT PUBLIC !"
         assert not self.isVersionFile(), "File is already a version !"
@@ -1817,16 +1840,16 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         sFilePath = pathJoin(self.backupDirPath(), sFilename)
 
         if weak:
-            versFile = self.library._weakFile(sFilePath)
+            versFile = self.library._weakFile(sFilePath, dbNode=dbNode)
         else:
-            versFile = self.library.getEntry(sFilePath)
+            versFile = self.library.getEntry(sFilePath, dbNode=dbNode)
 
         if fail and (not versFile):
             raise RuntimeError("No such version file: '{}'".format(sFilePath))
 
         return versFile
 
-    def getHeadFile(self, fail=False):
+    def getHeadFile(self, fail=False, dbNode=True):
 
         assert self.isVersionFile(), "File is NOT a VERSION !"
 
@@ -1838,7 +1861,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         sHeadFilename = sFilename.split('-v')[0] + sExt
         sHeadFilePath = pathJoin(sHeadDirPath, sHeadFilename)
 
-        headFile = self.library.getEntry(sHeadFilePath)
+        headFile = self.library.getEntry(sHeadFilePath, dbNode=dbNode)
 
         if (not headFile) and fail:
             raise RuntimeError("Could not get head file for version {}"

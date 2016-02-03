@@ -27,6 +27,10 @@ class DummyDbCon(object):
         logMsg(u"{}({})".format('dummy: read', ids), log='debug')
         return []
 
+    def graph(self, ids):
+        logMsg(u"{}({})".format('dummy: graph', ids), log='debug')
+        return []
+
 
 class DrcDb(object):
 

@@ -13,7 +13,7 @@ from pytd.util.fsutils import pathSplitDirs, pathParse
 from pytd.util.strutils import findFmtFields
 from pytd.util.sysutils import hostSetEnvFunc, toStr#, getCaller
 from pytd.util.sysutils import argToTuple, importClass, updEnv
-from pytd.util.sysutils import hostApp, qtGuiApp
+from pytd.util.sysutils import hostApp#, qtGuiApp
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
 
@@ -920,6 +920,128 @@ class DamProject(object):
         sFullQuery = " ".join((sBaseQuery, sQuery))
 
         return self._db.findNodes(sFullQuery, **kwargs)
+
+    def linkResourceFiles(self, targetFile, sourceFileList, data=None):
+
+        drcFileDct = {}
+        def storeFile(drcFile):
+            drcFileDct[osp.normcase(drcFile.dbPath())] = drcFile
+
+        drcFileList = [targetFile] + sourceFileList
+
+        headFileList = drcFileList[:]
+
+        for i, drcFile in enumerate(drcFileList):
+            if drcFile.isVersionFile():
+                headFile = None
+                try:
+                    headFile = drcFile.getHeadFile(dbNode=False, fail=True)
+                except RuntimeError as e:
+                    print toStr(e)
+
+                headFileList[i] = headFile
+                if headFile:
+                    storeFile(headFile)
+
+        self.dbNodesFromEntries(headFileList)
+
+
+        versFileList = drcFileList[:]
+
+        for i, drcFile in enumerate(drcFileList):
+
+            if drcFile.isVersionFile():
+                continue
+
+            if drcFile.isUpToDate(refresh=False):
+                versFile = drcFile.getVersionFile(-1, dbNode=False)
+                if versFile:
+                    versFileList[i] = versFile
+                else:
+                    sMsg = "No version file found for '{}'".format(drcFile.absPath())
+                    logMsg(sMsg, warning=True)
+                #print drcFile.name, versFile.name if versFile else ""
+            else:
+                sMsg = "File is out of sync."
+                logMsg(sMsg, warning=True)
+
+        self.dbNodesFromEntries(versFileList)
+
+        headTrgtId = headFileList[0]._dbnode.id_
+        versTrgtId = versFileList[0]._dbnode.id_
+
+        targetIds = (headTrgtId, versTrgtId)
+        graphNodes = self._damasdb.graph(targetIds)
+
+        srcIds = {}
+        for n in graphNodes:
+            if ('src_id' in n) and ('tgt_id' in n):
+                srcIds.setdefault(n['tgt_id'], set()).add(n['src_id'])
+
+        def prunedDbPaths(fileList):
+            for i, f in enumerate(fileList):
+                dbNode = f.getDbNode(fromDb=False)
+                if i == 0:
+                    trgtId = dbNode.id_
+                else:
+                    if not dbNode:
+                        continue
+                    if dbNode.id_ in srcIds.get(trgtId, []):
+                        print "already linked '{}' -> '{}'".format(dbNode.file, fileList[0]._dbnode.file)
+                        continue
+                yield f.dbPath()
+
+#        linkIds = tuple(n["_id"] for d in graphNodes if ('src_id' in d) and ('tgt_id' in d))
+#        for id_ in linkIds:
+#            self._damasdb.delete(id_)
+
+        if data is None:
+            data = {"link_type":"undefined"}
+
+        links = {}
+        sDbPathList = list(prunedDbPaths(headFileList))
+        if len(sDbPathList) > 1:
+            res = self._damasdb.link(sDbPathList[0], sDbPathList[1:], data)
+            if res:
+                links.update(res)
+
+        sDbPathList = list(prunedDbPaths(versFileList))
+        if len(sDbPathList) > 1:
+            res = self._damasdb.link(sDbPathList[0], sDbPathList[1:], data)
+            if res:
+                links.update(res)
+
+        print "done", links
+
+        return targetIds
+
+    def dbNodesFromEntries(self, drcEntryList, load=True):
+
+        dbNodeList = len(drcEntryList) * [None]
+
+        entryDct = {}
+        for i, drcEntry in enumerate(drcEntryList):
+            entryDct.setdefault(drcEntry.dbPath(), []).append((i, drcEntry))
+
+#        sQueryList = list("/{}$/i".format(p) for p in entryDct.iterkeys())
+#        for s in sQueryList:
+#            print s
+
+        sQueryList = entryDct.keys()
+
+        mgQuery = {"file": {"$in":sQueryList}}
+        ids = self._damasdb.search_mongo(mgQuery, None, None, None)
+        if not ids:
+            return dbNodeList
+
+        for dbNode in self._db.nodeForIds(ids):
+            for i, each in enumerate(entryDct.get(dbNode.file, [])):
+                inIdx, drcEntry = each
+                if load and i == 0:
+                    drcEntry._cacheDbNode(dbNode)
+                dbNodeList[inIdx] = dbNode
+
+        return dbNodeList
 
     def listAllSites(self):
         return self.getVar("project", "all_sync_sites")

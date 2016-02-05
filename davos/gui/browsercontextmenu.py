@@ -344,30 +344,6 @@ class BrowserContextMenu(BaseContextMenu):
         os.mkdir(pathJoin(pubDir.absPath(), sDirName.strip().replace(" ", "_")))
         pubDir.refresh(children=True)
 
-    def rollBackToVersion(self, *itemList):
-
-        item = itemList[-1]
-        drcFile = item._metaobj
-        drcFile.refresh()
-
-        v = drcFile.currentVersion - 1
-
-        sMsg = u"Restore version {} of '{}' ??".format(v, drcFile.name)
-
-        sConfirm = confirmDialog(title='WARNING !',
-                                 message=sMsg,
-                                 button=['OK', 'Cancel'],
-                                 defaultButton='Cancel',
-                                 cancelButton='Cancel',
-                                 dismissString='Cancel',
-                                 icon="warning")
-
-        if sConfirm == 'Cancel':
-            logMsg("Cancelled !", warning=True)
-            return
-
-        drcFile.rollBackToVersion(v)
-
     def showShotgunPage(self, *itemList):
 
         item = itemList[-1]

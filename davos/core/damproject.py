@@ -12,7 +12,7 @@ from pytd.util.fsutils import pathReSub
 from pytd.util.fsutils import pathSplitDirs, pathParse
 from pytd.util.strutils import findFmtFields
 from pytd.util.sysutils import hostSetEnvFunc, toStr#, getCaller
-from pytd.util.sysutils import argToTuple, importClass, updEnv
+from pytd.util.sysutils import argToTuple, importClass, updEnv, inDevMode
 from pytd.util.sysutils import hostApp#, qtGuiApp
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
@@ -40,9 +40,6 @@ p = proj.getPath("public","chr","previz_scene", tokens={"name":sAssetName})
 
 entry = proj.entryFromPath(p)
 privFile = entry.edit()
-
-#entry.nextVersionName()
-#entry.getLatestBackupFile()
 
 proj.publishEditedVersion(privFile.absPath())
 
@@ -943,7 +940,7 @@ class DamProject(object):
                 if headFile:
                     storeFile(headFile)
 
-        self.dbNodesFromEntries(headFileList)
+        self.dbNodesForResources(headFileList)
 
 
         versFileList = drcFileList[:]
@@ -965,7 +962,7 @@ class DamProject(object):
                 sMsg = "File is out of sync."
                 logMsg(sMsg, warning=True)
 
-        self.dbNodesFromEntries(versFileList)
+        self.dbNodesForResources(versFileList)
 
         headTrgtId = headFileList[0]._dbnode.id_
         versTrgtId = versFileList[0]._dbnode.id_
@@ -1015,7 +1012,7 @@ class DamProject(object):
 
         return targetIds
 
-    def dbNodesFromEntries(self, drcEntryList, load=True):
+    def dbNodesForResources(self, drcEntryList, load=True):
 
         dbNodeList = len(drcEntryList) * [None]
 
@@ -1276,7 +1273,10 @@ class DamProject(object):
             self._damasdb = DummyDbCon()
             return
 
-        print "connecting to damas..."
+        if inDevMode():
+            print "connecting to damas server:", sDamasServerAddr
+        else:
+            print "connecting to damas..."
 
         import damas
         self._damasdb = damas.http_connection(sDamasServerAddr)

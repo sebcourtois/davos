@@ -20,7 +20,7 @@ from pytd.util.qtutils import toQFileInfo
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.strutils import padded
 from pytd.util.external import parse
-from pytd.util.sysutils import toStr, hostApp, qtGuiApp#, timer
+from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer
 from pytd.util.sysutils import toTimestamp, inDevMode, getCaller
 from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
@@ -980,9 +980,17 @@ class DrcFile(DrcEntry):
 Wait for the next file synchronization and retry publishing."""
             raise AssertionError(sMsg)
 
+    def _askedToRefresh(self, bRefresh):
+
+        if (not bRefresh) and (not self._dbnode):
+            print u"{}'s DbNode not loaded so forced to refresh.".format(self)
+            return True
+
+        return bRefresh
+
     def isUpToDate(self, refresh=True, strict=False):
 
-        if refresh:
+        if self._askedToRefresh(refresh):
             self.refresh(simple=True)
 
         if not self.currentVersion:
@@ -998,7 +1006,7 @@ Wait for the next file synchronization and retry publishing."""
 
         else:
             iDbVers = self.currentVersion
-            versionFile = self.getLatestBackupFile()
+            versionFile = self.latestVersionFile(refresh=False)
             iFsVers = versionFile.versionFromName() if versionFile else 0
 
             if iDbVers == iFsVers:
@@ -1283,6 +1291,7 @@ Wait for the next file synchronization and retry publishing."""
         privDir = pubDir.getHomonym("private", **kwargs)
         return privDir
 
+    @timer
     def getLatestBackupFile(self):
 
         backupDir = self.getBackupDir()
@@ -1299,7 +1308,8 @@ Wait for the next file synchronization and retry publishing."""
         sFilePath = pathJoin(backupDir.absPath(), sEntryList[0])
         return self.library.getEntry(sFilePath, dbNode=False)
 
-    def listVersionFiles(self):
+    @timer
+    def listBackupFiles(self):
 
         fileList = []
 
@@ -1828,15 +1838,20 @@ Wait for the next file synchronization and retry publishing.""".format(self)
     def sgVersionName(self):
         return osp.splitext(self.name)[0]
 
-    def getVersionFile(self, iVersion, weak=False, fail=False, dbNode=True):
+    def getVersionFile(self, v, weak=False, fail=False, dbNode=True,
+                       refresh=True):
 
         assert self.isPublic(), "File is NOT PUBLIC !"
         assert not self.isVersionFile(), "File is already a version !"
 
-        if iVersion == -1:
-            iVersion = self.currentVersion
+        if v == -1:
 
-        sFilename = self.nameFromVersion(iVersion)
+            if self._askedToRefresh(refresh):
+                self.refresh(simple=True)
+
+            v = self.currentVersion
+
+        sFilename = self.nameFromVersion(v)
         sFilePath = pathJoin(self.backupDirPath(), sFilename)
 
         if weak:
@@ -1848,6 +1863,33 @@ Wait for the next file synchronization and retry publishing.""".format(self)
             raise RuntimeError("No such version file: '{}'".format(sFilePath))
 
         return versFile
+
+    def latestVersionFile(self, refresh=True):
+        for versFile in self.iterVersionFiles(refresh=refresh):
+            if versFile:
+                return versFile
+        return None
+
+    def listVersionFiles(self, *args, **kwargs):
+        return tuple(self.iterVersionFiles(*args, **kwargs))
+
+    def iterVersionFiles(self, refresh=True):
+
+        assert self.isPublic(), "File is NOT PUBLIC !"
+        assert not self.isVersionFile(), "File is already a version !"
+
+        if self._askedToRefresh(refresh):
+            self.refresh(simple=True)
+
+        sDirPath = self.backupDirPath()
+        getEntry = self.library.getEntry
+
+        for v in xrange(self.currentVersion, -1, -1):
+            sFilePath = pathJoin(sDirPath, self.nameFromVersion(v))
+            versFile = getEntry(sFilePath, dbNode=False)
+            if versFile:
+                yield versFile
+
 
     def getHeadFile(self, fail=False, dbNode=True):
 
@@ -1869,7 +1911,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
         return headFile
 
-    def ensureLocked(self, autoLock=False):
+    def ensureLocked(self, autoLock=False, refresh=True):
 
         #print getCaller(), "ensureLocked"
 
@@ -1879,7 +1921,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 #        except OSError as e:
 #            raise type(e)(toStr(e) + "\n    '{}'".format(sAbsPath))
 
-        sLockOwner = self.getLockOwner()
+        sLockOwner = self.getLockOwner(refresh=refresh)
         if not autoLock:
             if not sLockOwner:
                 sMsg = u'"{0}" is not locked !'.format(self.name)
@@ -1990,9 +2032,10 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
         return False
 
-    def getLockOwner(self):
+    def getLockOwner(self, refresh=True):
 
-        self.refresh()
+        if self._askedToRefresh(refresh):
+            self.refresh()
 
         if self.getPrpty("locked"):
             sLockOwner = self.getPrpty("lockOwner")

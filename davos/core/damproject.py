@@ -574,6 +574,7 @@ class DamProject(object):
         data = parseRes.named.copy()
         data["section"] = sSection
         data["space"] = sSpace
+        data["library"] = library
 
         if sMatchRcName:
             sRcPath = self.getPath("public", sSection, sMatchRcName, resVars=False)

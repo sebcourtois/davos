@@ -61,7 +61,8 @@ class DamEntity(object):
             sRcPath = self.getPath(sSpace, pathVar=sRcName)
         except AttributeError:
             if default == "NoEntry":
-                raise
+                sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
+                raise RuntimeError(sMsg)
             return default
 
         proj = self.project
@@ -70,9 +71,9 @@ class DamEntity(object):
         drcEntry = proj.entryFromPath(sRcPath, library=drcLib, **kwargs)
         if (not drcEntry) and bFail:
             if sRcName != "entity_dir":
-                sMsg = "{} has no such resource: '{}' !".format(self, sRcPath)
+                sMsg = "{}'s resource not found: '{}' !".format(self, sRcPath)
             else:
-                sMsg = "{} directory not found: '{}' !".format(self, sRcPath)
+                sMsg = "{}'s directory not found: '{}' !".format(self, sRcPath)
 
             raise RuntimeError(sMsg)
 

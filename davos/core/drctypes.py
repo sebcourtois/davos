@@ -914,7 +914,7 @@ class DrcFile(DrcEntry):
     def mayaOpen(self):
         raise NotImplementedError("Sorry, not implemented yet.")
 
-    def importIt(self, *args, **kwargs):
+    def importIt(self, **kwargs):
 
         sHostApp = hostApp()
         if not sHostApp:
@@ -930,7 +930,7 @@ class DrcFile(DrcEntry):
 
         if (sHostApp == "maya"):
             if sExt in (".ma", ".mb", ".fbx"):
-                return self.mayaImportScene(*args, **kwargs)
+                return self.mayaImportScene()
             elif sExt in allowedTexFmts:
                 return self.mayaImportImage()
             else:
@@ -1106,7 +1106,7 @@ Wait for the next file synchronization and retry publishing."""
 
         return "".join(('-v', padded(v)))
 
-    def copyToPrivateSpace(self, suffix="", existing="", **kwargs):
+    def copyToPrivateSpace(self, suffix="", existing="", dry_run=False):
 
         exisintValues = ('', 'keep', 'abort', 'replace', 'overwrite', 'fail', 'choose')
         if existing not in exisintValues:
@@ -1124,7 +1124,7 @@ Wait for the next file synchronization and retry publishing."""
             raise ValueError('Source and destination files are identical: "{0}".'
                              .format(sPubFilePath))
 
-        bDryRun = kwargs.get("dry_run", False)
+        bDryRun = dry_run
 
         sPrivDirPath, sPrivFileName = osp.split(sPrivFilePath)
         if not osp.exists(sPrivDirPath):
@@ -1190,7 +1190,7 @@ Wait for the next file synchronization and retry publishing."""
                                                                   sPrivFilePath))
         else:
             # logMsg('\nCoping "{0}" \n\t to: "{1}"'.format(sPubFilePath, sPrivFilePath))
-            _, bCopied = copyFile(sPubFilePath, sPrivFilePath, **kwargs)
+            _, bCopied = copyFile(sPubFilePath, sPrivFilePath, dry_run=bDryRun)
 
         return toDrcFile(sPrivFilePath), bCopied
 
@@ -1547,6 +1547,8 @@ Continue publishing WITHOUT Shotgun Version ??"
 
         if sgVersionData is None:
             sgVersionData = {'sg_task':sgTask}
+        elif not sgVersionData.get('sg_task'):
+            sgVersionData['sg_task'] = sgTask
 
         if checkLock:
             self.ensureLocked(autoLock=autoLock)

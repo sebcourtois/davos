@@ -114,6 +114,8 @@ class DamProject(object):
         self.authenticated = False
         self.loadedLibraries = {}
 
+        self.mayaLoadReferences = True
+
         try:
             self._confobj = PyConfParser(getConfigModule(self.name))
         except ImportError, msg:

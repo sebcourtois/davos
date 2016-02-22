@@ -26,12 +26,12 @@ class BrowserContextMenu(BaseContextMenu):
     def __init__(self, parentView):
         super(BrowserContextMenu, self).__init__(parentView)
 
-    def getActionSelection(self):
+    def getActionTargets(self):
 
         view = self.view
         model = view.model()
 
-        selectedItems = BaseContextMenu.getActionSelection(self)
+        selectedItems = BaseContextMenu.getActionTargets(self)
         if not selectedItems:
             viewRootItem = model.itemFromIndex(view.rootIndex())
             if viewRootItem:
@@ -48,15 +48,17 @@ class BrowserContextMenu(BaseContextMenu):
 
         { "label":"separator"           , "menu": "Main"    , "dev":False                           },
         { "label":"View (Read-only)"    , "menu": "Main"    , "fnc":self.openFile                   },
-        { "label":"Import"              , "menu": "Main"    , "fnc":self.importFiles                },
+        { "label":"Import"              , "menu": "Main"    , "fnc":self.importFiles, "apps":["maya"]},
+        { "label":"Load References"     , "menu": "Main"    , "fnc":self.setMayaLoadReferences, "upd":self.updLoadReferencesAction
+                                        , "apps":["maya"], "checkable":True, "dev":False},
 
         { "label":"separator"           , "menu": "Main"},
         { "label":"Edit"                , "menu": "Main"    , "fnc":self.editFile                   },
         { "label":"Publish..."          , "menu": "Main"    , "fnc":self.doPublish                  },
 
-        { "label":"Off"                 , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[False]      },
-        { "label":"On"                  , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[True]       },
-        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock     , "dev":True       },
+        { "label":"Off"                 , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[False]},
+        { "label":"On"                  , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[True] },
+        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock     , "dev":True    },
         { "label":"separator"           , "menu": "Main"},
 
         { "label":"Shotgun Page"        , "menu": "Go To"   , "fnc":self.showShotgunPage                },
@@ -74,52 +76,78 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Log Data"            , "menu": "DrcEntry", "fnc":self.logData            , "dev":True},
         { "label":"Fix Not Up-to-date"  , "menu": "DrcEntry", "fnc":self.fixNotUpToDate     , "dev":True},
 
-        { "label":"Log Data"            , "menu": "DbNode", "fnc":self.logDbNodeData       , "dev":True},
-        { "label":"Delete"              , "menu": "DbNode", "fnc":self.deleteDbNode        , "dev":True},
+        { "label":"Log Data"            , "menu": "DbNode"  , "fnc":self.logDbNodeData       , "dev":True},
+        { "label":"Delete"              , "menu": "DbNode"  , "fnc":self.deleteDbNode        , "dev":True},
         )
 
         return actionsCfg
 
 
+    def updLoadReferencesAction(self, action, *itemList, **kwargs):
+        proj = self.model()._metamodel
+        action.setChecked(proj.mayaLoadReferences)
+
+    def setMayaLoadReferences(self, *itemList, **kwargs):
+
+        proj = self.model()._metamodel
+        proj.mayaLoadReferences = kwargs["checked"]
+
+    setMayaLoadReferences.auth_types = ("DrcFile",)
+
     def editFile(self, *itemList):
 
-        pubFile = itemList[-1]._metaobj
-        pubFile.edit(openFile=True, existing="choose")
+        proj = self.model()._metamodel
+
+        try:
+            pubFile = itemList[-1]._metaobj
+            pubFile.edit(openFile=True, existing="choose")
+        finally:
+            proj.mayaLoadReferences = True
 
     editFile.auth_types = ("DrcFile",)
 
     def openFile(self, *itemList):
-        drcEntry = itemList[-1]._metaobj
-        drcEntry.openIt()
+
+        proj = self.model()._metamodel
+
+        try:
+            drcEntry = itemList[-1]._metaobj
+            drcEntry.openIt()
+        finally:
+            proj.mayaLoadReferences = True
 
     openFile.auth_types = ("DrcFile",)
 
     def importFiles(self, *itemList):
 
-        if not hostApp():
-            raise AssertionError("You can only import from inside another application.")
+        proj = self.model()._metamodel
 
-        drcFileList = tuple(item._metaobj for item in itemList)
+        try:
+            if not hostApp():
+                raise AssertionError("You can only import from inside another application.")
 
-        if len(drcFileList) > 1:
-            for drcFile in drcFileList:
+            drcFileList = tuple(item._metaobj for item in itemList)
 
-                try:
-                    drcFile.importIt()
-                except Exception, e:
-                    sResult = confirmDialog(title='SORRY !',
-                                            message=toStr(e),
-                                            button=["Continue", "Abort"],
-                                            defaultButton="Continue",
-                                            cancelButton="Abort",
-                                            dismissString="Abort",
-                                            icon="critical")
-                    if sResult == "Abort":
-                        return
-                    else:
-                        continue
-        else:
-            drcFileList[0].importIt()
+            if len(drcFileList) > 1:
+                for drcFile in drcFileList:
+                    try:
+                        drcFile.importIt()
+                    except Exception as e:
+                        sResult = confirmDialog(title='SORRY !',
+                                                message=toStr(e),
+                                                button=["Continue", "Abort"],
+                                                defaultButton="Continue",
+                                                cancelButton="Abort",
+                                                dismissString="Abort",
+                                                icon="critical")
+                        if sResult == "Abort":
+                            break
+                        else:
+                            continue
+            else:
+                drcFileList[0].importIt()
+        finally:
+            proj.mayaLoadReferences = True
 
     importFiles.auth_types = ("DrcFile",)
 

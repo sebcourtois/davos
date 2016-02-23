@@ -1,9 +1,12 @@
 
 import os
 
+from datetime import datetime
+
 from pytd.util.logutils import logMsg#, forceLog
 from pytd.util.sysutils import chunkate, toStr
 #from pytd.util.sysutils import toStr
+
 
 class DummyDbCon(object):
 
@@ -336,7 +339,13 @@ class DbNode(object):
         for k, v in sorted(self._data.iteritems(), key=lambda x:x[0]):
             if bFilter and (k not in fields):
                 continue
-            s += u"\n{}: {} | {}".format(k, v, type(v))
+
+            sValType = type(v)
+
+            if k == "time":
+                v = datetime.fromtimestamp(int(v) / 1000).strftime(u"%Y-%m-%d %H:%M")
+
+            s += u"\n{}: {} | {}".format(k, v, sValType)
         return (s + u'\n}')
 
     def __getattr__(self, name):

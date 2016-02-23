@@ -2,6 +2,8 @@
 import os
 import sys
 
+from datetime import datetime
+
 from PySide import QtGui
 from PySide.QtGui import QTreeWidgetItem, QTreeWidgetItemIterator
 from PySide.QtCore import Qt
@@ -48,7 +50,7 @@ def launch(dryRun=True, project=""):
     for sDbPath, nodes in dbNodeDct.iteritems():
         x = len(nodes)
         if x > 1:
-            nodes = sorted(nodes, key=lambda x:int(x.time) * .001, reverse=True)
+            nodes = sorted(nodes, key=lambda n:int(n.time) * .001, reverse=True)
 
             if sDbPath not in topLevelItemDct:
                 topItem = TreeItem(treeWdg, [sDbPath])
@@ -57,6 +59,9 @@ def launch(dryRun=True, project=""):
                 topItem = topLevelItemDct[sDbPath]
 
             for n in nodes:
+                sTime = (datetime.fromtimestamp(int(n.time) / 1000)
+                      .strftime(u"%Y-%m-%d %H:%M"))
+                n._data["time"] = sTime
 
                 itemData = tuple(toUnicode(n._data.get(f, "")) for f in sFieldList)
                 print itemData

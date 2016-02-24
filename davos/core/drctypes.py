@@ -499,9 +499,8 @@ class DrcEntry(DrcMetaObject):
             sAbsPathIter, dbNodeDct = self.__beginApplySyncData()
 
         # set sync rules before actually applying sync data on each child nodes
-        if in_sRuleList:
-            if not self._setPrpty("syncRules", in_sRuleList):
-                return False
+        if not self._setPrpty("syncRules", in_sRuleList):
+            return False
 
         if applyRules:
             self.__applySyncData(syncData, sAbsPathIter, dbNodeDct)

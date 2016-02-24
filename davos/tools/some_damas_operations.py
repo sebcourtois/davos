@@ -86,7 +86,7 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True):
         print seqDir, "loadChildDbNodes"
         seqDir.loadChildDbNodes(recursive=True, noVersions=True)
 
-    for damEntity, sAbsPath, sSyncRules in reversed(syncedPathItems):
+    for damEntity, sAbsPath, sSyncRuleList in reversed(syncedPathItems):
 
         drcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
         dbNode = drcEntry.getDbNode(fromDb=False)
@@ -94,9 +94,9 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True):
         if dbNode and dbNode.getField("sync_rules"):
             continue
 
-        print sAbsPath, sSyncRules
+        print sAbsPath, sSyncRuleList
         if not dryRun:
-            drcEntry.setSyncRules([sSyncRules])
+            drcEntry.setSyncRules(sSyncRuleList)
 
 def iterSyncedResource(proj, sEntityType, sgEntityList):
 
@@ -125,7 +125,7 @@ def iterSyncedResource(proj, sEntityType, sgEntityList):
         sSection = damEntity.confSection
         pathIter = proj.iterRcPaths("public", sSection, tokens=vars(damEntity))
         for sRcName, sAbsPath in pathIter:
-            sSyncRules = proj.getRcParam(sSection, sRcName, "default_sync_rules", "")
-            if sSyncRules and osp.exists(sAbsPath):
-                #print damEntity, sRcName, sSyncRules
-                yield damEntity, sAbsPath, sSyncRules
+            sSyncRuleList = proj.getRcParam(sSection, sRcName, "default_sync_rules", None)
+            if sSyncRuleList and osp.exists(sAbsPath):
+                #print damEntity, sRcName, sSyncRuleList
+                yield damEntity, sAbsPath, sSyncRuleList

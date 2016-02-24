@@ -205,14 +205,14 @@ class DamEntity(object):
                         drcDir = library._weakDir(sDirPath, dbNode=False)
 
                     if drcDir not in syncedDirDct:
-                        sSyncRules = drcDir.getParam("default_sync_rules", "")
-                        if sSyncRules:
-                            syncedDirDct[drcDir] = sSyncRules
+                        sSyncRuleList = drcDir.getParam("default_sync_rules", None)
+                        if sSyncRuleList:
+                            syncedDirDct[drcDir] = sSyncRuleList
 
-        for drcDir, sSyncRules in reversed(syncedDirDct.items()):
-            #print drcDir, "default_sync_rules:", sSyncRules
+        for drcDir, sSyncRuleList in reversed(syncedDirDct.items()):
+            #print drcDir, "default_sync_rules:", sSyncRuleList
             if not bDryRun:
-                drcDir.setSyncRules([sSyncRules], applyRules=True)
+                drcDir.setSyncRules(sSyncRuleList, applyRules=True)
 
         if log and sDestPathList:
             sAction = "Creating" if not bDryRun else "Missing"

@@ -84,7 +84,10 @@ class DrcLibrary(DrcDir):
 
         sAbsPath = self.dbToAbsPath(sDbPath)
         if bWeak:
-            return self._weakFile(sAbsPath, **kwargs)
+            if sDbPath.endswith("/"):
+                return self._weakDir(sAbsPath, **kwargs)
+            else:
+                return self._weakFile(sAbsPath, **kwargs)
         else:
             return self.getEntry(sAbsPath, **kwargs)
 

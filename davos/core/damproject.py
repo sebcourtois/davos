@@ -450,11 +450,12 @@ class DamProject(object):
                 logMsg(toStr(e), warning=True)
                 return None
 
-    def entryFromDbNode(self, dbnode, **kwargs):
+    def entryFromDbNode(self, dbnode, library=None, **kwargs):
 
         sDbPath = dbnode.getField('file')
-        drcLib = self.libraryFromDbPath(sDbPath)
-        return drcLib.entryFromDbPath(sDbPath, dbNode=False, **kwargs)
+        if library is None:
+            library = self.libraryFromDbPath(sDbPath)
+        return library.entryFromDbPath(sDbPath, dbNode=False, **kwargs)
 
     def libraryFromDbPath(self, sDbPath):
 
@@ -891,11 +892,14 @@ class DamProject(object):
             ['entity', 'is', sgEntity]
         ]
 
+        order = [{'field_name':'created_at', 'direction':'desc'}]
+
         if sgTask:
             filters.append(['task', 'is', sgTask])
 
         if baseName:
             filters.append(['code', 'starts_with', baseName])
+            order = [{'field_name':'code', 'direction':'desc'}]
 
         if moreFilters:
             filters.extend(moreFilters)
@@ -905,7 +909,7 @@ class DamProject(object):
             fields.extend(moreFields)
 
         return shotgundb.sg.find("Version", filters, fields,
-                                 [{'field_name':'code', 'direction':'desc'}],
+                                 order=order,
                                  limit=limit)
 
     def updateSgEntity(self, sgEntity, **data):

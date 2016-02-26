@@ -1027,7 +1027,7 @@ class DamProject(object):
         for i, drcEntry in enumerate(drcEntryList):
             entryDct.setdefault(drcEntry.dbPath(), []).append((i, drcEntry))
 
-#        sQueryList = list("/{}$/i".format(p) for p in entryDct.iterkeys())
+#        sQueryList = list("REGEX_^{}".format(p) for p in entryDct.iterkeys())
 #        for s in sQueryList:
 #            print s
 

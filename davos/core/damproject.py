@@ -22,8 +22,8 @@ from .damtypes import DamUser, DamAsset, DamShot
 from .authtypes import HellAuth
 from .utils import getConfigModule
 from .dbtypes import DrcDb
-from davos.core.utils import projectNameFromPath
-
+from .utils import projectNameFromPath
+from .drctypes import DrcEntry
 
 LIBRARY_SPACES = ("public", "private")
 
@@ -527,63 +527,81 @@ class DamProject(object):
 
         return entity
 
-    def dataFromPath(self, sEntryPath, library=None):
+    def dataFromPath(self, entryObjOrPath, library=None):
 
-        drcEntry = self.entryFromPath(sEntryPath, library=library, dbNode=False, weak=True)
-        if not drcEntry:
-            return {}
-
-        if drcEntry and (not library):
+        if isinstance(entryObjOrPath, DrcEntry):
+            drcEntry = entryObjOrPath
             library = drcEntry.library
+        else:
+            drcEntry = self.entryFromPath(entryObjOrPath, library=library,
+                                          dbNode=False, weak=True)
+            if not drcEntry:
+                print "no entry found"
+                return {}
+            elif not library:
+                library = drcEntry.library
 
-        sSpace, sSection = self.sectionFromPath(sEntryPath, library=library)
-        if not sSection:
-            return {}
+        sFoundRcName = ""
+        if drcEntry == library:
+            sSection = library.sectionName
+            sSpace = library.space
+            data = {}
+        else:
+            sEntryPath = drcEntry.absPath()
+            sSpace, sSection = self.sectionFromPath(sEntryPath, library=library)
+            if not sSection:
+                print "no section found"
+                return {}
 
-        pubEntry = drcEntry
-        if not drcEntry.isPublic():
-            pubEntry = drcEntry.getPublicFile(fail=True, weak=True, dbNode=False)
+            pubEntry = drcEntry
+            if not drcEntry.isPublic():
+                pubEntry = drcEntry.getPublicFile(fail=True, weak=True, dbNode=False)
 
-        sPublicPath = pubEntry.absPath()
-        sPubPathDirs = pathSplitDirs(sPublicPath)
-        numPubDirs = len(sPubPathDirs)
+            sPublicPath = pubEntry.absPath()
+            sPubPathDirs = pathSplitDirs(sPublicPath)
+            numPubDirs = len(sPubPathDirs)
 
-        def getNumDirs(sRcPath):
-            n = len(pathSplitDirs(sRcPath))
-            if n == numPubDirs:
-                return sys.maxint
-            else:
-                return n
+            def getNumDirs(sRcPath):
+                n = len(pathSplitDirs(sRcPath))
+                if n == numPubDirs:
+                    return sys.maxint
+                else:
+                    return n
 
-        sRcPathList = sorted(self.iterRcPaths("public", sSection, resVars=True),
-                             key=lambda x: getNumDirs(x[1]),
-                             reverse=True)
+            sRcPathList = sorted(self.iterRcPaths("public", sSection, resVars=True),
+                                 key=lambda x: getNumDirs(x[1]),
+                                 reverse=True)
 
-        parseRes = None
-        sMatchRcName = ""
-        #print sPublicPath
-        for sRcName, sRcPath in sRcPathList:
-            #print "    " + sRcPath
-            parseRes = pathParse(sRcPath, sPublicPath)
-            if parseRes and parseRes.named:
-                if numPubDirs == len(pathSplitDirs(sRcPath)):
-                    sMatchRcName = sRcName
-                    #print sRcName
-                    break
+            sSectionPath = self.getPath("public", sSection, default="", resVars=False)
+            if sSectionPath:
+                sRcPathList.append(("", sSectionPath))
 
-        if not parseRes:
-            return {}
+            parseRes = None
+            #print sPublicPath
+            for sRcName, sRcPath in sRcPathList:
+                #print "    " + sRcPath
+                parseRes = pathParse(sRcPath, sPublicPath)
+                if parseRes and parseRes.named:
+                    if numPubDirs == len(pathSplitDirs(sRcPath)):
+                        sFoundRcName = sRcName
+                        #print sRcName
+                        break
 
-        data = parseRes.named.copy()
+            if not parseRes:
+                print "no parsing results"
+                return {}
+
+            data = parseRes.named.copy()
+
         data["section"] = sSection
         data["space"] = sSpace
         data["library"] = library
 
-        if sMatchRcName:
-            sRcPath = self.getPath("public", sSection, sMatchRcName, resVars=False)
+        if sFoundRcName:
+            sRcPath = self.getPath("public", sSection, sFoundRcName, resVars=False)
             parseRes = pathParse(sRcPath, sPublicPath)
             data.update((k, v) for k, v in parseRes.named.iteritems() if k not in data)
-            data["resource"] = sMatchRcName
+            data["resource"] = sFoundRcName
 
         return data
 
@@ -1050,7 +1068,7 @@ class DamProject(object):
     def listAllSites(self):
         return self.getVar("project", "all_sync_sites")
 
-    def listAllSgAssets(self, includeOmitted=False):
+    def listAllSgAssets(self, includeOmitted=False, moreFilters=None, moreFields=None):
 
         shotgundb = self._shotgundb
         sg = shotgundb.sg
@@ -1071,7 +1089,14 @@ class DamProject(object):
             filters += [["sg_status_list", "is_not", "omt"],
                         ]
 
-        allSgAstList = sg.find("Asset", filters, ["code", "sg_asset_type", "sg_status_list"],
+        if moreFilters:
+            filters.extend(moreFilters)
+
+        fields = ["code", "sg_asset_type", "sg_status_list"]
+        if moreFields:
+            fields.extend(moreFields)
+
+        allSgAstList = sg.find("Asset", filters, fields,
                                [{'field_name':'sg_asset_type', 'direction':'asc'},
                                 {'field_name':'code', 'direction':'asc'}])
 

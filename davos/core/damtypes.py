@@ -109,10 +109,11 @@ class DamEntity(object):
     def parentEntity(self):
         return getattr(self, self.__class__.parentEntityAttr)
 
-    def createDirsAndFiles(self, sSpace="public", log=True, **kwargs):
+    def createDirsAndFiles(self, sSpace="public", **kwargs):
 
         bDryRun = kwargs.pop("dryRun", True)
         bCheckDb = kwargs.pop("checkDb", True)
+        bLog = kwargs.pop("log", True)
 
         sEntityName = self.name
 
@@ -162,59 +163,60 @@ class DamEntity(object):
                          .format(**vars(self)))
 
             bExists = False if bNewEntity else osp.exists(sDestPath)
-            if not bExists:
+            if bExists:
+                continue
 
-                bDir = sDestPath.endswith("/")
+            bDir = sDestPath.endswith("/")
 
-                if bCheckDb:
-                    if bDir:
-                        sEntryType = "Directory"
-                        drcEntry = library._weakDir(sDestPath, dbNode=False)
-                    else:
-                        sEntryType = "File"
-                        drcEntry = library._weakFile(sDestPath, dbNode=False)
-
-                    dbNode = drcEntry.getDbNode(fromDb=False)
-                    if dbNode:
-                        print "{} already exists in DB: '{}'".format(sEntryType,
-                                                                     drcEntry.dbPath())
-                        continue
-
-                sDestPathList.append(sDestPath)
-
-                bDirCreated = True
+            if bCheckDb:
                 if bDir:
-                    sDirPath = pathNorm(sDestPath)
+                    sEntryType = "Directory"
+                    drcEntry = library._weakDir(sDestPath, dbNode=False)
+                else:
+                    sEntryType = "File"
+                    drcEntry = library._weakFile(sDestPath, dbNode=False)
+
+                dbNode = drcEntry.getDbNode(fromDb=False)
+                if dbNode:
+                    print "{} already exists in DB: '{}'".format(sEntryType,
+                                                                 drcEntry.dbPath())
+                    continue
+
+            sDestPathList.append(sDestPath)
+
+            bDirCreated = True
+            if bDir:
+                sDirPath = pathNorm(sDestPath)
+                if not bDryRun:
+                    os.makedirs(sDirPath)
+            else:
+                sDirPath = osp.dirname(sDestPath)
+                if not osp.exists(sDirPath):
                     if not bDryRun:
                         os.makedirs(sDirPath)
                 else:
-                    sDirPath = osp.dirname(sDestPath)
-                    if not osp.exists(sDirPath):
-                        if not bDryRun:
-                            os.makedirs(sDirPath)
-                    else:
-                        bDirCreated = False
+                    bDirCreated = False
 
-                    if not bDryRun:
-                        copyFile(sSrcPath, sDestPath, dry_run=bDryRun)
+                if not bDryRun:
+                    copyFile(sSrcPath, sDestPath, dry_run=bDryRun)
 
-                if bDirCreated:
-                    if not bDryRun:
-                        drcDir = library.getEntry(sDirPath, dbNode=False)
-                    else:
-                        drcDir = library._weakDir(sDirPath, dbNode=False)
+            if bDirCreated:
+                if not bDryRun:
+                    drcDir = library.getEntry(sDirPath, dbNode=False)
+                else:
+                    drcDir = library._weakDir(sDirPath, dbNode=False)
 
-                    if drcDir not in syncedDirDct:
-                        sSyncRuleList = drcDir.getParam("default_sync_rules", None)
-                        if sSyncRuleList:
-                            syncedDirDct[drcDir] = sSyncRuleList
+                if drcDir not in syncedDirDct:
+                    sSyncRuleList = drcDir.getParam("default_sync_rules", None)
+                    if sSyncRuleList:
+                        syncedDirDct[drcDir] = sSyncRuleList
 
         for drcDir, sSyncRuleList in reversed(syncedDirDct.items()):
             #print drcDir, "default_sync_rules:", sSyncRuleList
             if not bDryRun:
                 drcDir.setSyncRules(sSyncRuleList, applyRules=True)
 
-        if log and sDestPathList:
+        if bLog and sDestPathList:
             sAction = "Creating" if not bDryRun else "Missing"
             sMsg = '\n{} {} paths for "{}":'.format(sAction, sSpace.upper(), sEntityName)
             sMsg += "\n    " + "\n    ".join(sDestPathList)

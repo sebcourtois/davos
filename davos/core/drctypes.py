@@ -30,10 +30,9 @@ from .drcproperties import DrcEntryProperties, DrcFileProperties
 from .utils import promptForComment
 from .utils import versionFromName
 from .locktypes import LockFile
+from .utils import mkVersionSuffix
 
 from pytd.util import fsutils
-from davos.core.utils import mkVersionSuffix
-
 copyFile = setWaitCursor(fsutils.copyFile)
 
 _COPY_PRIV_SPACE_MSG = """
@@ -249,7 +248,7 @@ class DrcEntry(DrcMetaObject):
     def getEntity(self, fail=False):
         p = self.absPath()
         library = self.library
-        damEntity = library.project.entityFromPath(p, fail=False, library=library)
+        damEntity = library.project.entityFromPath(p, fail=fail, library=library)
         if (not damEntity) and fail:
             raise RuntimeError("Could not get an ENTITY from '{}'.".format(p))
 
@@ -275,9 +274,7 @@ class DrcEntry(DrcMetaObject):
         return proj.getRcParam(sSection, sRcName, sParam, default=default)
 
     def dataFromPath(self):
-
-        library = self.library
-        return library.project.dataFromPath(self.absPath(), library=library)
+        return self.library.project.dataFromPath(self)
 
     ''
     #=======================================================================
@@ -1894,7 +1891,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
     def getHeadFile(self, fail=False, dbNode=True):
 
-        assert self.isVersionFile(), "File is NOT a VERSION !"
+        #assert self.isVersionFile(), "File is NOT a VERSION !"
 
         sFilename , sExt = osp.splitext(self.name)
 

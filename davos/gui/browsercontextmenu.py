@@ -18,7 +18,8 @@ from pytd.util.qtutils import setWaitCursor
 from davos.core.damtypes import DamAsset
 from pytd.util.fsutils import topmostFoundDir
 from pytd.util.sysutils import hostApp
-#from fnmatch import fnmatch
+
+from davos.tools import create_dirs_n_files
 
 
 class BrowserContextMenu(BaseContextMenu):
@@ -65,23 +66,25 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Private Location"    , "menu": "Go To"   , "fnc":self.showPrivateLoc                 },
         { "label":"Public Location"     , "menu": "Go To"   , "fnc":self.showLocation       , "dev":True},
 
-        { "label":"Asset"               , "menu": "Add New" , "fnc":self.createNewAsset     , "dev":True},
-        { "label":"Directory"           , "menu": "Add New" , "fnc":self.createNewDirectory     },
+        { "label":"Folders From Shotgun..." , "menu": "Add New"  , "fnc":self.createDirsAndFiles, "kwargs":{"update":False}},
+        { "label":"Simple Folder"           , "menu": "Add New"  , "fnc":self.createNewDirectory     },
+        { "label":"Simple Asset"            , "menu": "Add New"  , "fnc":self.createNewAsset , "dev":True},
 
-        { "label":"Remove"              , "menu": "Advanced", "fnc":self.removeItems        , "dev":True},
-        { "label":"Create Private Dirs" , "menu": "Advanced", "fnc":self.createPrivateDirs  , "dev":True},
-        { "label":"Publish Into Shotgun", "menu": "Advanced", "fnc":self.publishSgVersions  , "dev":True},
+        { "label":"Update Folders..."   , "menu": "Advanced", "fnc":self.createDirsAndFiles , "kwargs":{"update":True}},
+        { "label":"Create Private Folder", "menu": "Advanced", "fnc":self.createPrivateDirs  , "dev":False},
+        { "label":"separator"           , "menu": "Advanced"},
+        { "label":"Remove Selected"     , "menu": "Advanced", "fnc":self.removeItems        , "dev":True},
+        { "label":"Publish To Shotgun"  , "menu": "Advanced", "fnc":self.publishSgVersions  , "dev":True},
 
         { "label":"separator"           , "menu": "Main"},
         { "label":"Log Data"            , "menu": "DrcEntry", "fnc":self.logData            , "dev":True},
         { "label":"Fix Not Up-to-date"  , "menu": "DrcEntry", "fnc":self.fixNotUpToDate     , "dev":True},
 
-        { "label":"Log Data"            , "menu": "DbNode"  , "fnc":self.logDbNodeData       , "dev":True},
-        { "label":"Delete"              , "menu": "DbNode"  , "fnc":self.deleteDbNode        , "dev":True},
+        { "label":"Log Data"            , "menu": "DbNode"  , "fnc":self.logDbNodeData      , "dev":True},
+        { "label":"Delete"              , "menu": "DbNode"  , "fnc":self.deleteDbNode       , "dev":True},
         )
 
         return actionsCfg
-
 
     def updLoadReferencesAction(self, action, *itemList, **kwargs):
         proj = self.model()._metamodel
@@ -371,6 +374,14 @@ class BrowserContextMenu(BaseContextMenu):
 
         os.mkdir(pathJoin(pubDir.absPath(), sDirName.strip().replace(" ", "_")))
         pubDir.refresh(children=True)
+
+    def createDirsAndFiles(self, *itemList, **kwargs):
+
+        drcDirList = tuple(item._metaobj for item in itemList)
+
+        create_dirs_n_files.launch(drcDirList, dryRun=False, dialogParent=self.view, **kwargs)
+
+    createDirsAndFiles.auth_types = ["DrcDir"]
 
     def showShotgunPage(self, *itemList):
 

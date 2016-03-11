@@ -12,12 +12,13 @@ from PySide.QtCore import Qt
 
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.fsutils import pathJoin
-from pytd.util.sysutils import toStr, qtGuiApp, argToTuple, timer, inDevMode
+from pytd.util.sysutils import toStr, qtGuiApp, timer, inDevMode
 from davos.core.damproject import DamProject
 from davos.core.damtypes import DamAsset, DamShot
 from pytd.util.strutils import assertChars
 from pytd.util.utiltypes import OrderedTree
 from pytd.gui.dialogs import QuickTreeDialog, confirmDialog
+#from davos.core.drctypes import DrcEntry
 
 osp = os.path
 
@@ -30,7 +31,7 @@ class TreeItem(QTreeWidgetItem):
             self.setFlags(self.flags() | Qt.ItemIsTristate)
             self.setCheckState(0, Qt.Unchecked)
 
-def iterMissingPathItems(proj, sEntityType, sgEntityList):
+def iterMissingPathItems(rootDir, sEntityType, sgEntityList, update=False):
 
     if sEntityType == "asset":
         EntityCls = DamAsset
@@ -39,12 +40,13 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList):
     else:
         raise ValueError("Invalid entity type: '{}'.".format(sEntityType))
 
-    library = proj.getLibrary("public", EntityCls.libraryName)
+    drcLib = rootDir.library #proj.getLibrary("public", EntityCls.libraryName)
+    proj = drcLib.project
 
-    sDbPathList = library.listChildDbNodes(recursive=True, noVersions=True,
+    sDbPathList = rootDir.listChildDbNodes(recursive=True, noVersions=True,
                                            asDict=True, keyField="file").keys()
 
-    absToDbPath = library.absToDbPath
+    absToDbPath = drcLib.absToDbPath
     def pathInDb(sAbsPath):
         bFound = True
         sDbPath = absToDbPath(sAbsPath)
@@ -65,6 +67,16 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList):
 
         try:
             damEntity = EntityCls(proj, name=sEntityName)
+
+            sDirPath = damEntity.getPath("public", "entity_dir")
+            bExists = osp.exists(sDirPath)
+
+            if update:
+                if (not bExists):
+                    continue
+            elif bExists:
+                continue
+
             sMissingPathList = damEntity.createDirsAndFiles(dryRun=True, log=False,
                                                             checkDb=False)
             bNoDbError = True
@@ -90,36 +102,89 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList):
 
 @setWaitCursor
 @timer
-def listMissingPathItems(proj, entityType=""):
+def listMissingPathItems(rootDirList, update=False):
 
     missingPathItems = []
 
-    if not entityType:
-        sEntityTypes = ("asset", "shot")
-    else:
-        sEntityTypes = argToTuple(entityType)
+    proj = rootDirList[0].library.project
 
-    bAssets = "asset" in sEntityTypes
-    bShots = "shot" in sEntityTypes
+    assetItems = []
+    astTypeItems = []
+    shotItems = []
+    sequenceItems = []
+    for drcDir in rootDirList:
 
-    if bAssets:
-        allSgAstList = proj.listAllSgAssets()
-#        allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
-        print "Assets:", len(allSgAstList)
+        drcLib = drcDir.library
+        bAsset = (drcLib.name == "asset")
+        bShot = (drcLib.name == "shot")
+        pathData = proj.dataFromPath(drcDir)
+#        print pathData
 
-    if bShots:
-        allSgShotList = proj.listAllSgShots(includeOmitted=inDevMode())
-        print "Shots:", len(allSgShotList)
+        sEntityName = pathData.get("name")
+        if not sEntityName:
+            if bAsset:
+                sAstType = pathData.get("assetType")
+                if sAstType:
+                    sSgAstType = proj.getVar(sAstType, "sg_type", default="")
+                    if sSgAstType:
+                        astTypeItems.append((sSgAstType, drcDir))
+            elif bShot:
+                    sSeqCode = pathData.get("sequence")
+                    if sSeqCode:
+                        sequenceItems.append((sSeqCode, drcDir))
+        elif update:
+            if bAsset:
+                assetItems.append((sEntityName, drcDir))
+            elif bShot:
+                shotItems.append((sEntityName, drcDir))
 
-    if bAssets:
-        missingPathItems = list(iterMissingPathItems(proj, "asset", allSgAstList))
+    astFilters = []
+    astDirIter = None
+    if assetItems:
+        astFilters = [["code", "in", tuple(s for s, _ in assetItems)]]
+        astDirIter = (o for _, o in assetItems)
+    elif astTypeItems:
+        astFilters = [["sg_asset_type", "in", tuple(s for s, _ in astTypeItems)]]
+        astDirIter = (o for _, o in astTypeItems)
 
-    if bShots:
-        missingPathItems.extend(iterMissingPathItems(proj, "shot", allSgShotList))
+    shotFilters = []
+    shotDirIter = None
+    if shotItems:
+        shotFilters = [["code", "in", tuple(s for s, _ in shotItems)]]
+        shotDirIter = (o for _, o in shotItems)
+    elif sequenceItems:
+        shotFilters = [["sg_sequence.Sequence.code", "in", tuple(s for s, _ in sequenceItems)]]
+        shotDirIter = (o for _, o in sequenceItems)
+
+
+    if astFilters and astDirIter:
+
+        sgAstList = proj.listAllSgAssets(includeOmitted=inDevMode(), moreFilters=astFilters)
+    #    allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
+        print "Assets:", len(sgAstList)
+
+        for drcDir in astDirIter:
+            missingPathItems.extend(iterMissingPathItems(drcDir, "asset", sgAstList, update=update))
+
+    if shotFilters and shotDirIter:
+
+        sgShotList = proj.listAllSgShots(includeOmitted=inDevMode(), moreFilters=shotFilters)
+        print "Shots:", len(sgShotList)
+
+        for drcDir in shotDirIter:
+            missingPathItems.extend(iterMissingPathItems(drcDir, "shot", sgShotList, update=update))
 
     return missingPathItems
 
-def launch(entityType="", dryRun=True, project="", dialogParent=None):
+def initProject(sProjName=""):
+
+    sProject = os.environ["DAVOS_INIT_PROJECT"] if not sProjName else sProjName
+    proj = DamProject(sProject)
+    print sProject.center(80, "-")
+
+    return proj
+
+def launch(rootDirList, update=False, dryRun=True, project="", dialogParent=None):
 
     global TREE_ITEM_DCT
     TREE_ITEM_DCT = {}
@@ -128,17 +193,13 @@ def launch(entityType="", dryRun=True, project="", dialogParent=None):
     if not app:
         app = QtGui.QApplication(sys.argv)
 
-    sProject = os.environ["DAVOS_INIT_PROJECT"] if not project else project
-    proj = DamProject(sProject)
-    print sProject.center(80, "-")
+    proj = initProject(project)
 
     dlg = QuickTreeDialog(dialogParent)
     treeWdg = dlg.treeWidget
     treeWdg.setHeaderLabels(("Entity Name", "Infos"))
 
-    dlg.show()
-
-    missingPathItems = listMissingPathItems(proj, entityType)
+    missingPathItems = listMissingPathItems(rootDirList, update=update)
 
     badEntityList = []
     treeDataList = []
@@ -178,6 +239,8 @@ def launch(entityType="", dryRun=True, project="", dialogParent=None):
 
     for i in xrange(treeWdg.topLevelItemCount()):
         treeWdg.topLevelItem(i).setExpanded(True)
+
+    dlg.show()
 
     while True:
 

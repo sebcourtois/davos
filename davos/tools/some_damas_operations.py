@@ -6,6 +6,7 @@ import os
 from pytd.util.sysutils import inDevMode, timer, toStr
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.logutils import logMsg
+from pytd.gui.itemviews.utils import toDisplayText
 
 try:
     import davos_env
@@ -52,7 +53,7 @@ def deleteJunkDirDbNodes(dryRun=True):
 
 @setWaitCursor
 @timer
-def setDefaultSyncRules(proj, entityType="", dryRun=True):
+def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False):
 
     syncedPathItems = []
 
@@ -65,12 +66,12 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True):
     bShots = "shot" in sEntityTypes
 
     if bAssets:
-        allSgAstList = proj.listAllSgAssets(includeOmitted=inDevMode())
+        allSgAstList = proj.listAllSgAssets(includeOmitted=includeOmitted)
 #        allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
         print "Assets:", len(allSgAstList)
 
     if bShots:
-        allSgShotList = proj.listAllSgShots(includeOmitted=inDevMode())
+        allSgShotList = proj.listAllSgShots(includeOmitted=includeOmitted)
         print "Shots:", len(allSgShotList)
 
     if bAssets:
@@ -91,10 +92,14 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True):
         drcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
         dbNode = drcEntry.getDbNode(fromDb=False)
 
-        if dbNode and dbNode.getField("sync_rules"):
-            continue
+        sTime = ""
+        if dbNode:
+            if dbNode.getField("sync_rules"):
+                continue
 
-        print sAbsPath, sSyncRuleList
+            sTime = toDisplayText(dbNode.getField("time"))
+
+        print sAbsPath, sSyncRuleList, sTime
         if not dryRun:
             drcEntry.setSyncRules(sSyncRuleList)
 

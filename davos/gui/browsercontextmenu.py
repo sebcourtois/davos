@@ -66,12 +66,13 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Private Location"    , "menu": "Go To"   , "fnc":self.showPrivateLoc                 },
         { "label":"Public Location"     , "menu": "Go To"   , "fnc":self.showLocation       , "dev":True},
 
-        { "label":"Folders From Shotgun..." , "menu": "Add New"  , "fnc":self.createDirsAndFiles, "kwargs":{"update":False}},
-        { "label":"Simple Folder"           , "menu": "Add New"  , "fnc":self.createNewDirectory     },
-        { "label":"Simple Asset"            , "menu": "Add New"  , "fnc":self.createNewAsset , "dev":True},
+        { "label":"Simple Folder"       , "menu": "Add New"  , "fnc":self.createNewDirectory        },
+        { "label":"Simple Asset"        , "menu": "Add New"  , "fnc":self.createNewAsset , "dev":True},
 
-        { "label":"Update Folders..."   , "menu": "Advanced", "fnc":self.createDirsAndFiles , "kwargs":{"update":True}},
-        { "label":"Create Private Folder", "menu": "Advanced", "fnc":self.createPrivateDirs  , "dev":False},
+        { "label":"Add New Entity Folder...", "menu": "Shotgun", "fnc":self.createDirsAndFiles, "kwargs":{"update":False}},
+        { "label":"Update Entity Folders..." , "menu": "Shotgun", "fnc":self.createDirsAndFiles , "kwargs":{"update":True}},
+
+        { "label":"Make Private Folder" , "menu": "Advanced", "fnc":self.createPrivateDirs  , "dev":False},
         { "label":"separator"           , "menu": "Advanced"},
         { "label":"Remove Selected"     , "menu": "Advanced", "fnc":self.removeItems        , "dev":True},
         { "label":"Publish To Shotgun"  , "menu": "Advanced", "fnc":self.publishSgVersions  , "dev":True},

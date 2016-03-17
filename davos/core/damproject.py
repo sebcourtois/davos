@@ -23,7 +23,7 @@ from .authtypes import HellAuth
 from .utils import getConfigModule
 from .dbtypes import DrcDb
 from .utils import projectNameFromPath
-from .drctypes import DrcEntry
+from .drctypes import DrcEntry, DrcFile
 
 LIBRARY_SPACES = ("public", "private")
 
@@ -541,11 +541,11 @@ class DamProject(object):
             elif not library:
                 library = drcEntry.library
 
+        data = {}
         sFoundRcName = ""
         if drcEntry == library:
             sSection = library.sectionName
             sSpace = library.space
-            data = {}
         else:
             sEntryPath = drcEntry.absPath()
             sSpace, sSection = self.sectionFromPath(sEntryPath, library=library)
@@ -556,6 +556,10 @@ class DamProject(object):
             pubEntry = drcEntry
             if not drcEntry.isPublic():
                 pubEntry = drcEntry.getPublicFile(fail=True, weak=True, dbNode=False)
+
+            if isinstance(pubEntry, DrcFile) and pubEntry.isVersionFile():
+                data["version"] = pubEntry.versionFromName()
+                pubEntry = pubEntry.getHeadFile(fail=True, dbNode=False)
 
             sPublicPath = pubEntry.absPath()
             sPubPathDirs = pathSplitDirs(sPublicPath)
@@ -591,7 +595,7 @@ class DamProject(object):
                 print "no parsing results"
                 return {}
 
-            data = parseRes.named.copy()
+            data.update(parseRes.named)
 
         data["section"] = sSection
         data["space"] = sSpace

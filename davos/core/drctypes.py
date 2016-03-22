@@ -246,6 +246,7 @@ class DrcEntry(DrcMetaObject):
         return ''
 
     def getEntity(self, fail=False):
+
         p = self.absPath()
         library = self.library
         damEntity = library.project.entityFromPath(p, fail=fail, library=library)
@@ -256,22 +257,24 @@ class DrcEntry(DrcMetaObject):
 
     def getParam(self, sParam, default="NoEntry"):
 
-        proj = self.library.project
-        sAbsPath = self.absPath()
+        sSection, sRcName = self.getConfigSectionAndName(fail=(default == "NoEntry"))
+        if not (sSection and sRcName):
+            return default
 
-        data = proj.dataFromPath(sAbsPath, library=self.library)
+        return self.library.project.getRcParam(sSection, sRcName, sParam, default=default)
 
+    def getConfigSectionAndName(self, fail=False):
+
+        data = self.dataFromPath()
         sSection = data.get("section")
         sRcName = data.get("resource")
 
         if not (sSection and sRcName):
-            if default == "NoEntry":
+            if fail:
                 raise KeyError("{} is not a configured resource: '{}'"
-                                   .format(self, sAbsPath))
-            else:
-                return default
+                               .format(self, self.absPath()))
 
-        return proj.getRcParam(sSection, sRcName, sParam, default=default)
+        return sSection, sRcName
 
     def dataFromPath(self):
         return self.library.project.dataFromPath(self)
@@ -1345,38 +1348,99 @@ Wait for the next file synchronization and retry publishing."""
         sFilePath = pathJoin(privDir.absPath(), sEntryList[0])
         return privDir.library.getEntry(sFilePath, dbNode=False)
 
-    def assertEditedVersion(self, privFile, version=None):
+    def assertEditedVersion(self, privFile, version=None, outcomes=True, remember=True):
 
-        if privFile.publishAsserted:
-            return
+        bPublishAsserted = privFile.publishAsserted
 
-        assert privFile.isPrivate(), "File must live in a PRIVATE library !"
-        assert not privFile.isReadOnly(), "File is READ-ONLY !"
-        assert not privFile.isVersionFile(), "File is already a version !"
+        if not bPublishAsserted:
 
-        p = privFile.absPath()
-        self._assertNewVersion(p)
+            assert privFile.isPrivate(), "File must live in a PRIVATE library !"
+            assert not privFile.isReadOnly(), "File is READ-ONLY !"
+            assert not privFile.isVersionFile(), "File is already a version !"
 
-        sPattern = pathSuffixed(self.name, '*')
-        sSrcFilename = osp.basename(p)
-        if not fnmatch(sSrcFilename, sPattern):
-            raise AssertionError("Bad filename pattern: Expected '{}', got '{}'"
-                                 .format(sPattern, sSrcFilename))
+            p = privFile.absPath()
+            self._assertNewVersion(p)
 
-        iPrivVers = privFile.versionFromName()
-        iNxtVers = (self.currentVersion + 1) if version is None else version
+            sPattern = pathSuffixed(self.name, '*')
+            sSrcFilename = osp.basename(p)
+            if not fnmatch(sSrcFilename, sPattern):
+                raise AssertionError("Bad filename pattern: Expected '{}', got '{}'"
+                                     .format(sPattern, sSrcFilename))
 
-        if iPrivVers < iNxtVers:
-            msg = ("A v{} has already been published. You should be editing v{}."
-                   .format(iPrivVers, iNxtVers))
-            raise AssertionError(msg)
+            iPrivVers = privFile.versionFromName()
+            iNxtVers = (self.currentVersion + 1) if version is None else version
 
-        elif iPrivVers > iNxtVers:
-            msg = ("Got unexpected version {}. You should be editing v{}."
-                   .format(iPrivVers, iNxtVers))
-            raise AssertionError(msg)
+            if iPrivVers < iNxtVers:
+                msg = ("A v{} has already been published. You should be editing v{}."
+                       .format(iPrivVers, iNxtVers))
+                raise AssertionError(msg)
 
-        privFile.publishAsserted = True
+            elif iPrivVers > iNxtVers:
+                msg = ("Got unexpected version {}. You should be editing v{}."
+                       .format(iPrivVers, iNxtVers))
+                raise AssertionError(msg)
+
+        privOutcomeList = []
+        if outcomes:
+            missingList = []
+            for sRcName, outFile in privFile.iterEditedOutcomeFiles():
+                if outFile.isFile():
+                    privOutcomeList.append((sRcName, outFile))
+                elif not bPublishAsserted:
+                    missingList.append((sRcName, outFile))
+
+            if missingList:
+                sSep = u"\n - "
+                sMissingFiles = sSep.join((u"{}: '{}'".format(rc, f.relPath())
+                                            for rc, f in missingList))
+
+                sErrMsg = u"Missing outcome files:\n"
+                sErrMsg += (sSep + sMissingFiles)
+
+                sMsg = sErrMsg + u"\n\nContinue publishing without these outcome files ?"
+                sResult = confirmDialog(title='WARNING !',
+                                        message=sMsg,
+                                        button=["Continue", "Abort"],
+                                        defaultButton="Continue",
+                                        cancelButton="Abort",
+                                        dismissString="Abort",
+                                        icon="warning")
+                if sResult == "Abort":
+                    logMsg("Aborted !", warning=True)
+                    raise AssertionError(sErrMsg.replace("\n\n", "\n"))
+
+            if not bPublishAsserted:
+                obsoleteItems = []
+                for sRcName, outcomeFile in privOutcomeList:
+                    timeDelta = privFile.fsMtime - outcomeFile.fsMtime
+                    if timeDelta > timedelta(0, 120):
+                        obsoleteItems.append((sRcName, outcomeFile))
+
+                if obsoleteItems:
+                    _, sRcName = self.getConfigSectionAndName(fail=True)
+                    sErrMsg = ("Some outcome files are TOO OLD compared to current '{}':\n"
+                            .format(sRcName))
+
+                    for sRcName, outcomeFile in obsoleteItems:
+                        sFixMsg = ""
+                        if sRcName.endswith("capture"):
+                            sFixMsg = "Do a 'Save And Capture' and retry publishing."
+                        sErrMsg += "\n - " + (' : '.join((outcomeFile.name, sFixMsg)))
+
+                    confirmDialog(title='SORRY !',
+                                  message=sErrMsg,
+                                  button=["OK"],
+                                  defaultButton="OK",
+                                  cancelButton="OK",
+                                  dismissString="OK",
+                                  icon="critical")
+
+                    raise AssertionError(sErrMsg.replace("\n\n", "\n"))
+
+        if remember:
+            privFile.publishAsserted = True
+
+        return {"outcome_files":privOutcomeList}
 
     def publishEditedFile(self, privFile, **kwargs):
 

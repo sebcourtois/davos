@@ -671,35 +671,13 @@ class DamProject(object):
 
     def publishEditedVersion(self, sSrcFilePath, **kwargs):
 
-        mainPrivFile, mainPubFile = self.assertEditedVersion(sSrcFilePath)
+        res = self.assertEditedVersion(sSrcFilePath)
+        mainPubFile = res["public_file"]
+        mainPrivFile = res["private_file"]
+        privOutcomeDct = dict(res["outcome_files"])
+
         mainPubFile.ensureLocked()
 
-        privOutcomeItemsList = []
-        missingList = []
-        for sRcName, outFile in mainPrivFile.iterEditedOutcomeFiles():
-            if outFile.isFile():
-                privOutcomeItemsList.append((sRcName, outFile))
-            else:
-                missingList.append((sRcName, outFile))
-
-        if missingList:
-            sMissingFiles = u"\n".join((u"'{}'".format(f.relPath())
-                                        for rc, f in missingList))
-
-            sMsg = u"Missing outcome files:\n\n{}\n\n".format(sMissingFiles)
-            sMsg += u"Continue publishing without these outcome files ??"
-            sResult = confirmDialog(title='WARNING !',
-                                    message=sMsg,
-                                    button=["Continue", "Abort"],
-                                    defaultButton="Continue",
-                                    cancelButton="Abort",
-                                    dismissString="Abort",
-                                    icon="warning")
-            if sResult == "Abort":
-                logMsg("Cancelled !", warning=True)
-                return
-
-        privOutcomeDct = dict(privOutcomeItemsList)
         privOutcomeList = privOutcomeDct.values()
 
         pubOutcomeList = tuple(f.getPublicFile(fail=True) for f in privOutcomeList)
@@ -727,7 +705,7 @@ class DamProject(object):
         try:
             for pubFile, privFile in outcomePairs:
 
-                pubFile.assertEditedVersion(privFile, version=iNxtVers)
+                pubFile.assertEditedVersion(privFile, version=iNxtVers, outcomes=False)
                 pubFile.ensureLocked(autoLock=True)
 
             _, sgVersion = mainPubFile.publishEditedFile(mainPrivFile, checkLock=False,
@@ -758,13 +736,15 @@ class DamProject(object):
 
         return mainPrivFile, privOutcomeDct
 
-    def assertEditedVersion(self, sSrcFilePath):
+    def assertEditedVersion(self, sSrcFilePath, **kwargs):
 
         privFile = self.entryFromPath(sSrcFilePath, space="private", fail=True)
         pubFile = privFile.getPublicFile(fail=True)
-        pubFile.assertEditedVersion(privFile)
+        res = {"private_file":privFile, "public_file":pubFile}
 
-        return privFile, pubFile
+        res.update(pubFile.assertEditedVersion(privFile, **kwargs))
+
+        return res
 
     def publishDependencies(self, sDepType, damEntity, sDepPathList, sComment, **kwargs):
 

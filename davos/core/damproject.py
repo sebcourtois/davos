@@ -754,8 +754,7 @@ class DamProject(object):
                 self.updateSgEntity(sgVersion, sg_path_to_movie=rvMovieFile.envPath())
 
             if uploadFile:
-                logMsg("uploading file to shotgun: '{}'".format(uploadFile))
-                self.uploadSgVersion(sgVersion, uploadFile.absPath())
+                self.uploadSgVersion(sgVersion, uploadFile.absPath(), apart=True)
 
         return mainPrivFile, privOutcomeDct
 
@@ -841,8 +840,8 @@ class DamProject(object):
         return sgVersion
 
     @setWaitCursor
-    def uploadSgVersion(self, sgVersion, sMediaPath):
-        return self._shotgundb.uploadVersion(sgVersion, sMediaPath)
+    def uploadSgVersion(self, sgVersion, sMediaPath, **kwargs):
+        return self._shotgundb.uploadVersion(sgVersion, sMediaPath, **kwargs)
 
     def publishSgVersions(self, versionFiles):
 

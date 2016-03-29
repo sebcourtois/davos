@@ -53,6 +53,24 @@ class DamEntity(object):
         for sAttr, value in nameParts.named.iteritems():
             setattr(self, sAttr, value)
 
+    def getRcFile(self, sSpace, sRcName="entity_dir", default="NoEntry", **kwargs):
+
+        bWeak = kwargs.pop("weak", False)
+
+        if bWeak:
+            try:
+                sRcPath = self.getPath(sSpace, pathVar=sRcName)
+            except AttributeError:
+                if default == "NoEntry":
+                    sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
+                    raise RuntimeError(sMsg)
+                return default
+            drcFile = self.getLibrary(sSpace)._weakFile(sRcPath, **kwargs)
+        else:
+            drcFile = self.getResource(sSpace, sRcName, default, **kwargs)
+
+        return drcFile
+
     def getResource(self, sSpace, sRcName="entity_dir", default="NoEntry", **kwargs):
 
         bFail = kwargs.pop("fail", False)
@@ -66,9 +84,9 @@ class DamEntity(object):
             return default
 
         proj = self.project
-        drcLib = self.getLibrary(sSpace)
+        library = self.getLibrary(sSpace)
 
-        drcEntry = proj.entryFromPath(sRcPath, library=drcLib, **kwargs)
+        drcEntry = proj.entryFromPath(sRcPath, library=library, **kwargs)
         if (not drcEntry) and bFail:
             if sRcName != "entity_dir":
                 sMsg = "{}'s resource not found: '{}' !".format(self, sRcPath)
@@ -266,7 +284,7 @@ class DamEntity(object):
     def _getSgInfo(self):
         raise NotImplementedError("Must be implemented in sub-classes")
 
-    def getSgTasks(self, in_sStepCodes=None, fail=False):
+    def listSgTasks(self, in_sStepCodes=None, fail=False):
 
         sStepCodes = argToTuple(in_sStepCodes)
 
@@ -302,12 +320,12 @@ class DamEntity(object):
         else:
             return tuple(sgStepIter)
 
-    def _sgTaskFromCode(self, sSgTaskCode, fail=False):
+    def getSgTask(self, sTaskName, sStepName="", fail=False):
 
         shotgundb = self.project._shotgundb
 
         sgEntity = self.getSgInfo()
-        sgTaskInfo = shotgundb._getTask(sSgTaskCode, sgEntity)
+        sgTaskInfo = shotgundb._getTask(sgEntity, sTaskName, sStepName)
         if (not sgTaskInfo) and fail:
             sgTasks = shotgundb.getTasks(sgEntity)
             if not sgTasks:
@@ -315,7 +333,7 @@ class DamEntity(object):
             else:
                 sTaskList = tuple(d["content"] for d in sgTasks)
                 msg = ("<{}> No such Shotgun Task: '{}'. Are valid: {}."
-                       .format(self, sSgTaskCode, sTaskList))
+                       .format(self, sTaskName, sTaskList))
             raise ValueError(msg)
 
         return sgTaskInfo
@@ -326,7 +344,7 @@ class DamEntity(object):
         if in_sTaskList:
             in_sTaskList = tuple(s.lower() for s in in_sTaskList)
 
-        sgTaskList = self.getSgTasks(sStepCodes, fail=True)
+        sgTaskList = self.listSgTasks(sStepCodes, fail=True)
         if len(sgTaskList) == 1:
             taskNameOrInfo = sgTaskList[0]
         else:

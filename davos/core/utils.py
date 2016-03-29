@@ -87,3 +87,8 @@ def projectNameFromPath(p):
             return sModName
 
     return ""
+
+def splitStep(sTaskName):
+    return sTaskName.rsplit("|", 1) if ("|" in sTaskName) else ("", sTaskName)
+
+

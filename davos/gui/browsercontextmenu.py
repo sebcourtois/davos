@@ -247,6 +247,16 @@ class BrowserContextMenu(BaseContextMenu):
         proj = self.model()._metamodel
 
         if isinstance(pubEntry, DrcFile):
+
+            try:
+                pubEntry.assertFreeToPublish()
+            except AssertionError as e:
+                confirmDialog(title='SORRY !',
+                              message="Publishing not allowed:\n\n" + toStr(e),
+                              button=["OK"],
+                              icon="critical")
+                return
+
             sAbsPath = pubEntry.absPath()
             if proj.isEditableResource(sAbsPath):
 
@@ -317,7 +327,7 @@ class BrowserContextMenu(BaseContextMenu):
 
     def __publishFiles(self, pubDir):
 
-        if not pubDir.allowFreePublish():
+        if not pubDir.freeToPublish():
             confirmDialog(title='SORRY !',
                           message="You can't add new files here.",
                           button=["OK"],
@@ -349,7 +359,7 @@ class BrowserContextMenu(BaseContextMenu):
         pubDir = item._metaobj
         #proj = self.model()._metamodel
 
-        if not pubDir.allowFreePublish():
+        if not pubDir.freeToPublish():
             confirmDialog(title='SORRY !',
                           message="You can't add new directories here.",
                           button=["OK"],

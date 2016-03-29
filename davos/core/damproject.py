@@ -403,7 +403,7 @@ class DamProject(object):
 
         drcEntry = self.entryFromPath(sAbsPath, dbNode=False)
         if drcEntry and drcEntry.isFile():
-            if drcEntry.parentDir().allowFreePublish():
+            if drcEntry.parentDir().freeToPublish():
                 return True
 
         data = self.dataFromPath(p)
@@ -683,22 +683,18 @@ class DamProject(object):
         pubOutcomeList = tuple(f.getPublicFile(fail=True) for f in privOutcomeList)
         outcomePairs = zip(pubOutcomeList, privOutcomeList)
 
-        sRcToUpload = mainPubFile.getParam("upload_to_sg", "")
-        if sRcToUpload and privOutcomeDct:
-            if sRcToUpload not in privOutcomeDct:
-
+        sUploadedRc = mainPubFile.getParam("sg_uploaded_movie", "")
+        sMoviePathRc = mainPubFile.getParam("sg_path_to_movie", "")
+        if privOutcomeDct:
+            if sUploadedRc and (sUploadedRc not in privOutcomeDct):
                 sMsg = (u"Resource('{}') to upload to shotgun is NOT in outcomes: {}"
-                        .format(sRcToUpload, privOutcomeDct.keys()))
-                sResult = confirmDialog(title='WARNING !',
-                                        message=sMsg,
-                                        button=["Continue", "Abort"],
-                                        defaultButton="Continue",
-                                        cancelButton="Abort",
-                                        dismissString="Abort",
-                                        icon="warning")
-                if sResult == "Abort":
-                    logMsg("Cancelled !", warning=True)
-                    return
+                        .format(sUploadedRc, privOutcomeDct.keys()))
+                logMsg(sMsg, warning=True)
+
+            if sMoviePathRc and (sMoviePathRc not in privOutcomeDct):
+                sMsg = (u"Resource('{}') to upload to shotgun is NOT in outcomes: {}"
+                        .format(sUploadedRc, privOutcomeDct.keys()))
+                logMsg(sMsg, warning=True)
 
         sgVersion = None
         iNxtVers = mainPubFile.currentVersion + 1
@@ -715,24 +711,22 @@ class DamProject(object):
                 pubFile.restoreLockState()
             raise
 
-        uploadFile = privOutcomeDct.get(sRcToUpload, None)
-        rvMovieFile = None
+        uploadMovieFile = privOutcomeDct.get(sUploadedRc, None)
+        pathToMovieFile = privOutcomeDct.get(sMoviePathRc, None)
 
         for pubFile, privFile in outcomePairs:
 
             versionFile, _ = pubFile.publishEditedFile(privFile, comment=mainPubFile.comment,
                                                       version=iNxtVers, checkLock=False)
-
-            if uploadFile and (uploadFile == privFile):
-                rvMovieFile = versionFile
+            if pathToMovieFile and (pathToMovieFile == privFile):
+                pathToMovieFile = versionFile
 
         if sgVersion:
+            if pathToMovieFile:
+                self.updateSgEntity(sgVersion, sg_path_to_movie=pathToMovieFile.envPath())
 
-            if rvMovieFile:
-                self.updateSgEntity(sgVersion, sg_path_to_movie=rvMovieFile.envPath())
-
-            if uploadFile:
-                self.uploadSgVersion(sgVersion, uploadFile.absPath(), apart=True)
+            if uploadMovieFile:
+                self.uploadSgVersion(sgVersion, uploadMovieFile.absPath(), apart=True)
 
         return mainPrivFile, privOutcomeDct
 
@@ -1047,6 +1041,14 @@ class DamProject(object):
                 dbNodeList[inIdx] = dbNode
 
         return dbNodeList
+
+    def iterConfigOutcomes(self, sSection):
+
+        rcsSettings = self.getVar(sSection, "resources_settings")
+        for sRcName, settings in rcsSettings.iteritems():
+            outcomes = settings.get("outcomes")
+            if outcomes:
+                yield sRcName, outcomes
 
     def listAllSites(self):
         return self.getVar("project", "all_sync_sites")

@@ -227,8 +227,8 @@ class DrcLibrary(DrcDir):
         sRelPath = pathRelativeTo(sDbPath, pathNorm(self.dbPath()))
         return sRelPath
 
-    def allowFreePublish(self):
-        return self.getVar("free_publish", False)
+    def freeToPublish(self):
+        return self.getVar("free_to_publish", False)
 
     def getHomonym(self, sSpace, weak=False, create=False):
 

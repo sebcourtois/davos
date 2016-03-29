@@ -27,10 +27,12 @@ from pytd.util.external.send2trash import send2trash
 
 from .drcproperties import DrcMetaObject
 from .drcproperties import DrcEntryProperties, DrcFileProperties
+
+from .locktypes import LockFile
 from .utils import promptForComment
 from .utils import versionFromName
-from .locktypes import LockFile
 from .utils import mkVersionSuffix
+from .utils import splitStep
 
 from pytd.util import fsutils
 copyFile = setWaitCursor(fsutils.copyFile)
@@ -257,13 +259,16 @@ class DrcEntry(DrcMetaObject):
 
     def getParam(self, sParam, default="NoEntry"):
 
-        sSection, sRcName = self.getConfigSectionAndName(fail=(default == "NoEntry"))
+        sSection, sRcName = self.sectionAndNameFromConfig(fail=(default == "NoEntry"))
         if not (sSection and sRcName):
             return default
 
         return self.library.project.getRcParam(sSection, sRcName, sParam, default=default)
 
-    def getConfigSectionAndName(self, fail=False):
+    def freeToPublish(self):
+        return self.getParam("free_to_publish", self.library.freeToPublish())
+
+    def sectionAndNameFromConfig(self, fail=False):
 
         data = self.dataFromPath()
         sSection = data.get("section")
@@ -826,9 +831,6 @@ class DrcDir(DrcEntry):
             logMsg(u"\n'{}' published as {}.".format(sSrcFilePath, versionFile))
 
         return pubFile, versionFile
-
-    def allowFreePublish(self):
-        return self.getParam("free_publish", self.library.allowFreePublish())
 
     def getHomonym(self, sSpace, weak=False, create=False):
 
@@ -1417,7 +1419,7 @@ Wait for the next file synchronization and retry publishing."""
                         obsoleteItems.append((sRcName, outcomeFile))
 
                 if obsoleteItems:
-                    _, sRcName = self.getConfigSectionAndName(fail=True)
+                    _, sRcName = self.sectionAndNameFromConfig(fail=True)
                     sErrMsg = ("Some outcome files are TOO OLD compared to current '{}':\n"
                             .format(sRcName))
 
@@ -1700,25 +1702,27 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         if versionData is None:
             versionData = {}
 
-        sgTask = versionData.get("sg_task")
+        in_sgTask = versionData.get("sg_task")
 
-        if not sgTask:
+        if not in_sgTask:
             damEntity = self.getEntity(fail=True)
             sTaskList = self.getParam("sg_tasks", default=[])
             if len(sTaskList) == 1:
-                sgTask = damEntity._sgTaskFromCode(sTaskList[0], fail=True)
+                sStepName, sTaskName = splitStep(sTaskList[0])
+                sgTask = damEntity.getSgTask(sTaskName, sStepName, fail=True)
             else:
                 sStepCodes = self.getParam('sg_steps', None)
                 sgTask = damEntity.chooseSgTask(sStepCodes, fromList=sTaskList)
 
-        elif isinstance(sgTask, dict):
-            pass
-        elif isinstance(sgTask, basestring):
+        elif isinstance(in_sgTask, dict):
+            sgTask = in_sgTask
+        elif isinstance(in_sgTask, basestring):
             damEntity = self.getEntity(fail=True)
-            sgTask = damEntity._sgTaskFromCode(sgTask, fail=True)
+            sStepName, sTaskName = splitStep(in_sgTask)
+            sgTask = damEntity.getSgTask(sTaskName, sStepName, fail=True)
         else:
             raise TypeError("'sgTask' kwarg must be {} or {}. Got {}."
-                            .format(dict, basestring, type(sgTask)))
+                            .format(dict, basestring, type(in_sgTask)))
 
         versionData["sg_task"] = sgTask
 
@@ -2120,6 +2124,32 @@ Wait for the next file synchronization and retry publishing.""".format(self)
     def strippedName(self):
         sBaseName, sExt = osp.splitext(self.name)
         return sBaseName.split('-v')[0] + sExt
+
+    def producerFromConfig(self):
+
+        proj = self.library.project
+
+        data = self.dataFromPath()
+        sSection = data.get("section")
+        sRcName = data.get("resource")
+
+        if not (sSection and sRcName):
+            return "", ""
+
+        for sProducer, outcomes in proj.iterConfigOutcomes(sSection):
+            if sRcName in outcomes:
+                damEntity = proj._entityFromPathData(data)
+                return sProducer, damEntity.getPath("public", sProducer)
+
+        return "", ""
+
+    def assertFreeToPublish(self):
+
+        sProducer, sPath = self.producerFromConfig()
+        if sProducer:
+            raise AssertionError("File is an outcome of '{}'."
+                                 .format(osp.basename(sPath)))
+        return True
 
     def isReadOnly(self):
         return ("readonly" in self.name)

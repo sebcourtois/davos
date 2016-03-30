@@ -1056,21 +1056,12 @@ Wait for the next file synchronization and retry publishing."""
 
         pubFile = self if self.isPublic() else self.getPublicFile(fail=True)
 
-        pubLib = pubFile.library
         damEntity = pubFile.getEntity()
-
         if damEntity:
             sRcList = pubFile.getParam("outcomes", [])
-
             for sRcName in sRcList:
-                sFilePath = damEntity.getPath("public", sRcName)
-                if weak:
-                    drcFile = pubLib._weakFile(sFilePath)
-                else:
-                    drcFile = pubLib.getEntry(sFilePath)
-
-                if drcFile:
-                    yield sRcName, drcFile
+                pubOutFile = damEntity.getRcFile("public", sRcName, fail=True)
+                yield sRcName, pubOutFile
 
     def getEditFile(self, v=None, w=None, weak=False):
 
@@ -1481,6 +1472,7 @@ Wait for the next file synchronization and retry publishing."""
             iNextVers = prePublishInfos["version"]
             sgVersionData = prePublishInfos["sg_version_data"]
             sgTask = sgVersionData["sg_task"]
+            sUploadPath = sgVersionData.pop("sg_uploaded_movie", "")
 
             curVersFile = self.getVersionFile(self.currentVersion, weak=False)
 
@@ -1601,6 +1593,13 @@ Continue publishing WITHOUT Shotgun Version ??"
         self.restoreLockState(autoUnlock=bAutoUnlock, refresh=False)
         self.refresh()
 
+        if sgVersion:
+            if sUploadPath:
+                try:
+                    self.library.project.uploadSgVersion(sgVersion, sUploadPath, apart=True)
+                except Exception as e:
+                    logMsg(toStr(e), warning=True)
+
         return newVersFile, sgVersion
 
     def beginPublish(self, sSrcFilePath, comment="", autoLock=False, version=None,
@@ -1624,12 +1623,14 @@ Continue publishing WITHOUT Shotgun Version ??"
                         .format(self.currentVersion, version))
                 raise ValueError(sMsg)
 
+        nextVersFile = self.getVersionFile(iNextVers, weak=True)
+
         bSgVersion = self.getParam('create_sg_version', False) if withSgVersion else False
         if bSgVersion:
             bSgMandatory = self.library.project.getVar("project",
                                                        "sg_versions_mandatory", False)
             try:
-                sgVersionData = self._beginPublishSgVersion(sgVersionData)
+                sgVersionData = self._beginPublishSgVersion(nextVersFile, sgVersionData)
                 if bSgMandatory and (not sgVersionData):
                     raise RuntimeError("No Shotgun Task given or selected !")
             except Exception as e:
@@ -1697,12 +1698,12 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 Wait for the next file synchronization and retry publishing.""".format(self)
             raise AssertionError(sMsg)
 
-    def _beginPublishSgVersion(self, versionData=None):
+    def _beginPublishSgVersion(self, versionFile=None, sgVersionData=None):
 
-        if versionData is None:
-            versionData = {}
+        if sgVersionData is None:
+            sgVersionData = {}
 
-        in_sgTask = versionData.get("sg_task")
+        in_sgTask = sgVersionData.get("sg_task")
 
         if not in_sgTask:
             damEntity = self.getEntity(fail=True)
@@ -1713,7 +1714,6 @@ Wait for the next file synchronization and retry publishing.""".format(self)
             else:
                 sStepCodes = self.getParam('sg_steps', None)
                 sgTask = damEntity.chooseSgTask(sStepCodes, fromList=sTaskList)
-
         elif isinstance(in_sgTask, dict):
             sgTask = in_sgTask
         elif isinstance(in_sgTask, basestring):
@@ -1724,21 +1724,28 @@ Wait for the next file synchronization and retry publishing.""".format(self)
             raise TypeError("'sgTask' kwarg must be {} or {}. Got {}."
                             .format(dict, basestring, type(in_sgTask)))
 
-        versionData["sg_task"] = sgTask
+        sgVersionData["sg_task"] = sgTask
 
-        self._setNewSgVersionStatus(versionData)
+        if "sg_status_list" not in sgVersionData:
+            self._setNewSgVersionStatus(sgVersionData)
 
-        return versionData
+        if versionFile:
+            value = self.getParam("sg_path_to_movie", False)
+            if value and (not isinstance(value, basestring)):
+                sgVersionData["sg_path_to_movie"] = versionFile.envPath()
 
-    def _setNewSgVersionStatus(self, versionData):
+            value = self.getParam("sg_uploaded_movie", False)
+            if value and (not isinstance(value, basestring)):
+                sgVersionData["sg_uploaded_movie"] = versionFile.absPath()
+
+        return sgVersionData
+
+    def _setNewSgVersionStatus(self, sgVersionData):
 
         proj = self.library.project
         shotgundb = proj._shotgundb
 
-        if versionData.get("sg_status_list", ""):
-            return versionData
-
-        sgTask = versionData["sg_task"]
+        sgTask = sgVersionData["sg_task"]
         sTaskName = sgTask["content"]
         taskConf = proj.getVar("project", "sg_tasks_settings", {}).get(sTaskName.lower(), {})
 
@@ -1786,17 +1793,16 @@ Wait for the next file synchronization and retry publishing.""".format(self)
                 raise ValueError("Unexpected status: '{}'. Valid statuses: {}"
                                  .format(sStatusCode, sValidStatusList))
 
-        versionData["sg_status_list"] = sStatusCode
+        sgVersionData["sg_status_list"] = sStatusCode
 
         if sStatusCode == "wfa" and taskConf.get("upd_status_art", False):
             sValidStatusList = shotgundb.getAvailableStatuses("Version", "sg_status_art")
             if sStatusCode in sValidStatusList:
-                versionData["sg_status_art"] = sStatusCode
+                sgVersionData["sg_status_art"] = sStatusCode
 #            else:
 #                raise ValueError("Unexpected art status: '{}'. Valid statuses: {}"
 #                                 .format(sStatusCode, sValidStatusList))
-
-        return versionData
+        return sgVersionData
 
     def _createVersionFile(self, sSrcFilePath, iVersion, sComment,
                           saveChecksum=False, checksum=""):
@@ -1843,15 +1849,15 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
         return versionFile
 
-    def createSgVersion(self, in_versionData, comment=""):
+    def createSgVersion(self, in_sgVersionData, comment=""):
 
         assert self.isPublic(), 'File is NOT PUBLIC !'
         assert self.isVersionFile(), "File is NOT a VERSION !"
 
         proj = self.library.project
 
-        versionData = in_versionData.copy()
-        sgTask = versionData.pop("sg_task").copy()
+        sgVersionData = in_sgVersionData.copy()
+        sgTask = sgVersionData.pop("sg_task").copy()
 
         if "entity" not in sgTask:
             raise ValueError("'sgTask' arg must contain an 'entity' key !")
@@ -1863,7 +1869,7 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         if not comment:
             sComment = self.comment
 
-        versionData.update({"created_at":self.dbMtime})
+        sgVersionData.update({"created_at":self.dbMtime})
 
         filters = [["created_at", "less_than", self.dbMtime]]
         prevSgVersList = proj.findSgVersions(sgEntity, baseName=self.baseName,
@@ -1872,14 +1878,14 @@ Wait for the next file synchronization and retry publishing.""".format(self)
             prevSgVers = prevSgVersList[0]
             sgRelease = prevSgVers["sg_current_release_version"]
             if sgRelease:
-                versionData["sg_current_release_version"] = sgRelease
+                sgVersionData["sg_current_release_version"] = sgRelease
 
         sgVersion = proj.createSgVersion(sVersionName,
                                          sgEntity,
                                          sgTask,
                                          sComment,
                                          self.envPath(),
-                                         moreData=versionData)
+                                         moreData=sgVersionData)
 
         sStatus = sgVersion.get("sg_status_list")
         if sStatus == "wfa":
@@ -1904,17 +1910,14 @@ Wait for the next file synchronization and retry publishing.""".format(self)
     def sgVersionName(self):
         return osp.splitext(self.name)[0]
 
-    def getVersionFile(self, v, weak=False, fail=False, dbNode=True,
-                       refresh=True):
+    def getVersionFile(self, v, weak=False, fail=False, dbNode=True, refresh=True):
 
         assert self.isPublic(), "File is NOT PUBLIC !"
         assert not self.isVersionFile(), "File is already a version !"
 
         if v == -1:
-
             if self._askedToRefresh(refresh):
                 self.refresh(simple=True)
-
             v = self.currentVersion
 
         sFilename = self.nameFromVersion(v)

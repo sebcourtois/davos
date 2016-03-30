@@ -817,10 +817,10 @@ class DamProject(object):
     def uploadSgVersion(self, sgVersion, sMediaPath, **kwargs):
         return self._shotgundb.uploadVersion(sgVersion, sMediaPath, **kwargs)
 
-    def publishSgVersions(self, versionFiles):
+    def publishSgVersions(self, versionFilesList):
 
         headFileSet = set()
-        for versFile in versionFiles:
+        for versFile in versionFilesList:
             headFile = versFile.getHeadFile(fail=True)
             headFileSet.add(headFile)
 
@@ -850,14 +850,16 @@ class DamProject(object):
         if (not sgTask):
             raise RuntimeError("No Shotgun Task given or selected !")
 
-        newSgVersions = versionFiles[:]
-        for i, versFile in enumerate(versionFiles):
+        newSgVersions = versionFilesList[:]
+        for i, versionFile in enumerate(versionFilesList):
+
+            sgVersionData = headFile._beginPublishSgVersion(versionFile, sgVersionData)
 
             sgVersion = None
-            if versFile.sgVersionName() in sgVersNames:
-                print "Shotgun Version already exists for {}.".format(versFile)
+            if versionFile.sgVersionName() in sgVersNames:
+                print "Shotgun Version already exists for {}.".format(versionFile)
             else:
-                sgVersion = versFile.createSgVersion(sgVersionData)
+                sgVersion = versionFile.createSgVersion(sgVersionData)
                 print "created shotgun version", sgVersion
 
             newSgVersions[i] = sgVersion

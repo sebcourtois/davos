@@ -31,7 +31,7 @@ class TreeItem(QTreeWidgetItem):
             self.setFlags(self.flags() | Qt.ItemIsTristate)
             self.setCheckState(0, Qt.Unchecked)
 
-def iterMissingPathItems(rootDir, sEntityType, sgEntityList, update=False):
+def iterMissingPathItems(proj, sEntityType, sgEntityList, parentDirs=None, update=False):
 
     if sEntityType == "asset":
         EntityCls = DamAsset
@@ -40,62 +40,84 @@ def iterMissingPathItems(rootDir, sEntityType, sgEntityList, update=False):
     else:
         raise ValueError("Invalid entity type: '{}'.".format(sEntityType))
 
-    drcLib = rootDir.library #proj.getLibrary("public", EntityCls.libraryName)
-    proj = drcLib.project
+    library = proj.getLibrary("public", EntityCls.libraryName)
 
-    sDbPathList = rootDir.listChildDbNodes(recursive=True, noVersions=True,
-                                           asDict=True, keyField="file").keys()
+    sAllDbPathList = []
+    if parentDirs:
+        for drcDir in parentDirs:
+            sKeyIter = drcDir.listChildDbNodes(recursive=True, noVersions=True,
+                                               asDict=True, keyField="file").iterkeys()
+            sAllDbPathList.extend(sKeyIter)
 
-    absToDbPath = drcLib.absToDbPath
-    def pathInDb(sAbsPath):
-        bFound = True
-        sDbPath = absToDbPath(sAbsPath)
-        try:
-            sDbPathList.remove(sDbPath)
-        except ValueError:
-            bFound = False
-        return bFound
-
+    damEntityList = []
     numEntity = len(sgEntityList)
     for i, sgEntity in enumerate(sgEntityList):
 
         sEntityName = sgEntity["code"]
         damEntity = None
-        sMissingPathList = []
 
-        print "{}/{} - {}".format(i + 1, numEntity, sEntityName)
+        print "{}/{} - loading {}".format(i + 1, numEntity, sEntityName)
 
         try:
             damEntity = EntityCls(proj, name=sEntityName)
-
             sDirPath = damEntity.getPath("public", "entity_dir")
             bExists = osp.exists(sDirPath)
 
             if update:
                 if (not bExists):
                     continue
+
+                if not parentDirs:
+                    entityDir = library._weakDir(sDirPath, dbNode=False)
+                    sKeyIter = entityDir.listChildDbNodes(recursive=True, noVersions=True,
+                                                          asDict=True, keyField="file").iterkeys()
+                    sAllDbPathList.extend(sKeyIter)
+
             elif bExists:
                 continue
 
+        except Exception as e:
+            sErrorMsg = toStr(e)
+            print "{}: {}".format(sEntityName, sErrorMsg)
+            yield sEntityName, sErrorMsg
+        else:
+            damEntityList.append(damEntity)
+
+    absToDbPath = library.absToDbPath
+    def pathInDb(sAbsPath):
+        bFound = True
+        sDbPath = absToDbPath(sAbsPath)
+        try:
+            sAllDbPathList.remove(sDbPath)
+        except ValueError:
+            bFound = False
+        return bFound
+
+    numEntity = len(damEntityList)
+    for i, damEntity in enumerate(damEntityList):
+
+        sMissingPathList = []
+
+        print "{}/{} - scanning {}".format(i + 1, numEntity, sEntityName)
+
+        try:
             sMissingPathList = damEntity.createDirsAndFiles(dryRun=True, log=False,
                                                             checkDb=False)
             bNoDbError = True
             if bNoDbError:
-                sMissingPathList = list(p for p in sMissingPathList
-                                         if not pathInDb(p))
+                sMissingPathList = list(p for p in sMissingPathList if not pathInDb(p))
             else:
-                sPathInDbList = list(p for p in sMissingPathList
-                                         if pathInDb(p))
+                sPathInDbList = list(p for p in sMissingPathList if pathInDb(p))
                 if sPathInDbList:
                     sFilenames = "\n    ".join(osp.basename(p) for p in sPathInDbList)
                     sMsg = "{} files already exists in DB: {}".format(len(sPathInDbList),
                                                                       "\n    " + sFilenames)
                     raise EnvironmentError(sMsg)
 
-        except Exception, e:
-            sError = toStr(e)
-            print "{}: {}".format(sEntityName, sError)
-            yield sEntityName, sError
+        except Exception as e:
+            sErrorMsg = toStr(e)
+            print "{}: {}".format(sEntityName, sErrorMsg)
+            yield sEntityName, sErrorMsg
         else:
             if sMissingPathList:
                 yield damEntity, sMissingPathList
@@ -139,40 +161,38 @@ def listMissingPathItems(rootDirList, update=False):
                 shotItems.append((sEntityName, drcDir))
 
     astFilters = []
-    astDirIter = None
+    astTypeDirs = None
     if assetItems:
         astFilters = [["code", "in", tuple(s for s, _ in assetItems)]]
-        astDirIter = (o for _, o in assetItems)
     elif astTypeItems:
         astFilters = [["sg_asset_type", "in", tuple(s for s, _ in astTypeItems)]]
-        astDirIter = (o for _, o in astTypeItems)
+        astTypeDirs = tuple(o for _, o in astTypeItems)
 
     shotFilters = []
-    shotDirIter = None
+    sequenceDirs = None
     if shotItems:
         shotFilters = [["code", "in", tuple(s for s, _ in shotItems)]]
-        shotDirIter = (o for _, o in shotItems)
     elif sequenceItems:
         shotFilters = [["sg_sequence.Sequence.code", "in", tuple(s for s, _ in sequenceItems)]]
-        shotDirIter = (o for _, o in sequenceItems)
+        sequenceDirs = tuple(o for _, o in sequenceItems)
 
 
-    if astFilters and astDirIter:
+    if astFilters:
 
         sgAstList = proj.listAllSgAssets(includeOmitted=inDevMode(), moreFilters=astFilters)
     #    allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
         print "Assets:", len(sgAstList)
 
-        for drcDir in astDirIter:
-            missingPathItems.extend(iterMissingPathItems(drcDir, "asset", sgAstList, update=update))
+        missingPathItems.extend(iterMissingPathItems(proj, "asset", sgAstList,
+                                                     astTypeDirs, update=update))
 
-    if shotFilters and shotDirIter:
+    if shotFilters:
 
         sgShotList = proj.listAllSgShots(includeOmitted=inDevMode(), moreFilters=shotFilters)
         print "Shots:", len(sgShotList)
 
-        for drcDir in shotDirIter:
-            missingPathItems.extend(iterMissingPathItems(drcDir, "shot", sgShotList, update=update))
+        missingPathItems.extend(iterMissingPathItems(proj, "shot", sgShotList,
+                                                     sequenceDirs, update=update))
 
     return missingPathItems
 

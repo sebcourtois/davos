@@ -40,14 +40,11 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList, parentDirs=None, updat
     else:
         raise ValueError("Invalid entity type: '{}'.".format(sEntityType))
 
-    library = proj.getLibrary("public", EntityCls.libraryName)
-
-    sAllDbPathList = []
+    bLoadDbNodes = True
     if parentDirs:
         for drcDir in parentDirs:
-            sKeyIter = drcDir.listChildDbNodes(recursive=True, noVersions=True,
-                                               asDict=True, keyField="file").iterkeys()
-            sAllDbPathList.extend(sKeyIter)
+            drcDir.loadChildDbNodes(recursive=True, noVersions=True)
+        bLoadDbNodes = False
 
     damEntityList = []
     numEntity = len(sgEntityList)
@@ -67,12 +64,6 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList, parentDirs=None, updat
                 if (not bExists):
                     continue
 
-                if not parentDirs:
-                    entityDir = library._weakDir(sDirPath, dbNode=False)
-                    sKeyIter = entityDir.listChildDbNodes(recursive=True, noVersions=True,
-                                                          asDict=True, keyField="file").iterkeys()
-                    sAllDbPathList.extend(sKeyIter)
-
             elif bExists:
                 continue
 
@@ -83,37 +74,18 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList, parentDirs=None, updat
         else:
             damEntityList.append(damEntity)
 
-    absToDbPath = library.absToDbPath
-    def pathInDb(sAbsPath):
-        bFound = True
-        sDbPath = absToDbPath(sAbsPath)
-        try:
-            sAllDbPathList.remove(sDbPath)
-        except ValueError:
-            bFound = False
-        return bFound
-
     numEntity = len(damEntityList)
     for i, damEntity in enumerate(damEntityList):
 
         sMissingPathList = []
+        sEntityName = damEntity.name
 
         print "{}/{} - scanning {}".format(i + 1, numEntity, sEntityName)
 
         try:
             sMissingPathList = damEntity.createDirsAndFiles(dryRun=True, log=False,
-                                                            checkDb=False)
-            bNoDbError = True
-            if bNoDbError:
-                sMissingPathList = list(p for p in sMissingPathList if not pathInDb(p))
-            else:
-                sPathInDbList = list(p for p in sMissingPathList if pathInDb(p))
-                if sPathInDbList:
-                    sFilenames = "\n    ".join(osp.basename(p) for p in sPathInDbList)
-                    sMsg = "{} files already exists in DB: {}".format(len(sPathInDbList),
-                                                                      "\n    " + sFilenames)
-                    raise EnvironmentError(sMsg)
-
+                                                            checkDb=True,
+                                                            loadDbNodes=bLoadDbNodes)
         except Exception as e:
             sErrorMsg = toStr(e)
             print "{}: {}".format(sEntityName, sErrorMsg)
@@ -299,17 +271,17 @@ def launch(rootDirList, update=False, dryRun=True, project="", dialogParent=None
 
     if bApply:
 
-        astDirList = len(damEntities) * [None]
+        entityDirList = len(damEntities) * [None]
 
         for i, damEntity in enumerate(damEntities):
             if not damEntity:
                 continue
             damEntity.createDirsAndFiles(dryRun=dryRun, checkDb=False)
-            astDirList[i] = damEntity.getResource("public", "entity_dir")
+            entityDirList[i] = damEntity.getResource("public", "entity_dir")
 
-        for astDir in astDirList:
-            if astDir:
-                astDir.setSyncRules([])
+        for drcDir in entityDirList:
+            if drcDir:
+                drcDir.setSyncRules(drcDir.syncRules)
 
 def loadTreeItem(parent, sItemPath, sTextList, flags=None, userData=None, **kwargs):
 

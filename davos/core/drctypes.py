@@ -373,9 +373,9 @@ class DrcEntry(DrcMetaObject):
         cachedDbNodes = library._cachedDbNodes
 
         dbNodeList = self.listChildDbNodes(**kwargs)
-        for dbnode in dbNodeList:
+        for dbNode in dbNodeList:
 
-            sDbPath = dbnode.getField("file")
+            sDbPath = dbNode.getField("file")
 
             dbCacheKey = normCase(sDbPath)
             cachedNode = cachedDbNodes.get(dbCacheKey)
@@ -384,10 +384,10 @@ class DrcEntry(DrcMetaObject):
 #                print "cachedNode", dbCacheKey
 #                cachedNode.logData()
 #                print "-----------------"
-                cachedNode.refresh(dbnode._data)
+                cachedNode.refresh(dbNode._data)
             else:
                 logMsg(u"loading: {}".format(dbCacheKey), log='debug')
-                cachedDbNodes[dbCacheKey] = dbnode
+                cachedDbNodes[dbCacheKey] = dbNode
 
         return dbNodeList
 

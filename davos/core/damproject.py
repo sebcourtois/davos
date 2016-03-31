@@ -1052,6 +1052,30 @@ class DamProject(object):
             if outcomes:
                 yield sRcName, outcomes
 
+    def _evalSyncRules(self, in_sRuleList):
+
+        sAllSites = set(self.listAllSites())
+
+        sRuleList = in_sRuleList
+        if len(sRuleList) == 1:
+            sRule = sRuleList[0]
+            if sRule == "all_sites":
+                sRuleList = sAllSites
+            elif sRule == "no_sync":
+                sRuleList = []
+            elif sRule not in sAllSites:
+                raise ValueError("Invalid rule: '{}'".format(sRule))
+
+        sSiteList = set(sRuleList)
+        if sSiteList:
+            sBadSites = sSiteList - sAllSites
+            if sBadSites:
+                raise ValueError("Unknown sites: {}".format(",".join(sBadSites)))
+
+        syncData = dict((s, "1" if s in sSiteList else None) for s in sAllSites)
+
+        return syncData
+
     def listAllSites(self):
         return self.getVar("project", "all_sync_sites")
 

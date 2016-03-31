@@ -521,10 +521,10 @@ class BrowserContextMenu(BaseContextMenu):
                              .format(damAst.assetType, sSection))
 
         damAst.createDirsAndFiles(dryRun=False)
-        astDir = damAst.getResource("public")
+        astDir = damAst.getResource("public", "entity_dir")
         if astDir:
             astDir.parentDir().refresh(children=True)
-            astDir.setSyncRules([])
+            astDir.setSyncRules(astDir.syncRules)
 
     createNewAsset.auth_types = ("DrcDir",)
 

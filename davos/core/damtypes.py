@@ -132,6 +132,7 @@ class DamEntity(object):
         bDryRun = kwargs.pop("dryRun", True)
         bCheckDb = kwargs.pop("checkDb", True)
         bLog = kwargs.pop("log", True)
+        bLoadDbNodes = kwargs.pop("loadDbNodes", True)
 
         sEntityName = self.name
 
@@ -170,7 +171,7 @@ class DamEntity(object):
 
             sDestPathList.append(sEntityDirPath)
 
-        if entityDir:
+        if entityDir and bLoadDbNodes:
             entityDir.loadChildDbNodes(recursive=True, noVersions=True)
 
         syncedDirDct = OrderedDict()
@@ -184,10 +185,10 @@ class DamEntity(object):
             if bExists:
                 continue
 
-            bDir = sDestPath.endswith("/")
+            bIsDir = sDestPath.endswith("/")
 
             if bCheckDb:
-                if bDir:
+                if bIsDir:
                     sEntryType = "Directory"
                     drcEntry = library._weakDir(sDestPath, dbNode=False)
                 else:
@@ -203,7 +204,7 @@ class DamEntity(object):
             sDestPathList.append(sDestPath)
 
             bDirCreated = True
-            if bDir:
+            if bIsDir:
                 sDirPath = pathNorm(sDestPath)
                 if not bDryRun:
                     os.makedirs(sDirPath)
@@ -218,16 +219,23 @@ class DamEntity(object):
                 if not bDryRun:
                     copyFile(sSrcPath, sDestPath, dry_run=bDryRun)
 
-            if bDirCreated:
-                if not bDryRun:
-                    drcDir = library.getEntry(sDirPath, dbNode=False)
-                else:
-                    drcDir = library._weakDir(sDirPath, dbNode=False)
+            if not bDryRun:
+                drcDir = library.getEntry(sDirPath, dbNode=False)
+            else:
+                drcDir = library._weakDir(sDirPath, dbNode=False)
 
-                if drcDir not in syncedDirDct:
+            if drcDir not in syncedDirDct:
+                sSyncRuleList = []
+                if bDirCreated:
                     sSyncRuleList = drcDir.getParam("default_sync_rules", None)
-                    if sSyncRuleList:
-                        syncedDirDct[drcDir] = sSyncRuleList
+                else:
+                    dbNode = drcDir.getDbNode(fromDb=False)
+                    if dbNode:
+                        drcDir.refresh(simple=True, dbNode=False)
+                        sSyncRuleList = drcDir.syncRules
+
+                if sSyncRuleList:
+                    syncedDirDct[drcDir] = sSyncRuleList
 
         for drcDir, sSyncRuleList in reversed(syncedDirDct.items()):
             #print drcDir, "default_sync_rules:", sSyncRuleList
@@ -235,7 +243,7 @@ class DamEntity(object):
                 drcDir.setSyncRules(sSyncRuleList, applyRules=True)
 
         if bLog and sDestPathList:
-            sAction = "Creating" if not bDryRun else "Missing"
+            sAction = "Created" if not bDryRun else "Missing"
             sMsg = '\n{} {} paths for "{}":'.format(sAction, sSpace.upper(), sEntityName)
             sMsg += "\n    " + "\n    ".join(sDestPathList)
             print sMsg

@@ -134,3 +134,26 @@ def iterSyncedResource(proj, sEntityType, sgEntityList):
             if sSyncRuleList and osp.exists(sAbsPath):
                 #print damEntity, sRcName, sSyncRuleList
                 yield damEntity, sAbsPath, sSyncRuleList
+
+
+def addMissingSyncFlags():
+
+    proj.getLibrary("public", "shot_lib").loadChildDbNodes("file:/sq.+_ref.mov$/i")
+
+    data = proj._evalSyncRules(["dmn_paris", "online", "dream_wall", "pipangai"])
+    for sgShot in proj.listAllSgShots():
+
+        shot = proj.getShot(sgShot["code"])
+        movFile = shot.getResource("public", "animRef_movie", dbNode=False)
+
+        if not movFile:
+            continue
+
+        if not movFile._dbnode:
+            print "created:", movFile.createDbNode(data, syncRules=False, check=False)
+            continue
+
+        if not movFile.getSyncData(fromDb=False):
+            print "updated:", movFile._dbnode.setData(data)
+            continue
+

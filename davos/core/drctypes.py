@@ -367,12 +367,12 @@ class DrcEntry(DrcMetaObject):
             self.refresh(simple=True, dbNode=False)
 
     #@timer
-    def loadChildDbNodes(self, **kwargs):
+    def loadChildDbNodes(self, sQuery="", **kwargs):
 
         library = self.library
         cachedDbNodes = library._cachedDbNodes
 
-        dbNodeList = self.listChildDbNodes(**kwargs)
+        dbNodeList = self.listChildDbNodes(sQuery, **kwargs)
         for dbNode in dbNodeList:
 
             sDbPath = dbNode.getField("file")
@@ -489,6 +489,8 @@ class DrcEntry(DrcMetaObject):
 
     def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
 
+        bRefresh = kwargs.get("refresh")
+
         drcEntry = None
         if not in_sRuleList:
             sRuleList, drcEntry = self.inheritedSyncRules()
@@ -504,8 +506,12 @@ class DrcEntry(DrcMetaObject):
             sAbsPathIter, dbNodeDct = self.__beginApplySyncData()
 
         # set sync rules before actually applying sync data on each child nodes
-        if not self._setPrpty("syncRules", in_sRuleList):
-            return False
+        if bRefresh:
+            self.refresh(simple=True)
+
+        if self.getPrpty("syncRules") != in_sRuleList:
+            if not self._setPrpty("syncRules", in_sRuleList):
+                return False
 
         if applyRules:
             self.__applySyncData(syncData, sAbsPathIter, dbNodeDct)
@@ -662,9 +668,12 @@ class DrcEntry(DrcMetaObject):
             #print sDbPath, sRuleList, sLibDbPath
         return sRuleList, drcEntry
 
-    def getSyncData(self):
+    def getSyncData(self, **kwargs):
 
-        dbNode = self.getDbNode()
+        dbNode = self.getDbNode(**kwargs)
+        if not dbNode:
+            return
+
         sAllSites = self.library.project.listAllSites()
         return dbNode.getData(*sAllSites)
 

@@ -152,7 +152,7 @@ class PropertyEditorView(QtGui.QWidget, Ui_PropertyEditorView):
 
         return dataWidgetsDct
 
-    def updateReadersVisibility(self):
+    def updateReadersVisibility(self, hideAll=False):
 
         mapper = self.mapper
         model = mapper.model()
@@ -162,11 +162,12 @@ class PropertyEditorView(QtGui.QWidget, Ui_PropertyEditorView):
             bVisible = False
             bEditable = False
 
-            index = mapper.indexFromWidget(mappedWdg)
-            prptyItem = model.itemFromIndex(index)
-            if prptyItem and prptyItem.isValid():
-                bVisible = (sProperty in self.categoryProperties)
-                bEditable = prptyItem.flags() & Qt.ItemIsEditable
+            if not hideAll:
+                index = mapper.indexFromWidget(mappedWdg)
+                prptyItem = model.itemFromIndex(index)
+                if prptyItem and prptyItem.isValid():
+                    bVisible = (sProperty in self.categoryProperties)
+                    bEditable = prptyItem.flags() & Qt.ItemIsEditable
 
             reader = mappedWdg.parent()
             if isinstance(reader, PropertyWidget):
@@ -211,6 +212,14 @@ class PropertyEditorView(QtGui.QWidget, Ui_PropertyEditorView):
         selModel = childrenView.selectionModel()
         selModel.currentRowChanged.disconnect(self.setCurrentModelIndex)
 
+    def onSelectionChanged(self, *args):
+
+        childrenView = self.treeWidget.childrenWidget.childrenView
+        selModel = childrenView.selectionModel()
+
+        print selModel.selectedRows()
+        if not selModel.selectedRows():
+            self.updateReadersVisibility(hideAll=True)
 
     def connectToTreeWidget(self, treeWidget):
 

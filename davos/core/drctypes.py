@@ -1384,22 +1384,22 @@ Wait for the next file synchronization and retry publishing."""
 
         privOutcomeList = []
         if outcomes:
-            missingList = []
-            for sRcName, outFile in privFile.iterEditedOutcomeFiles():
-                if outFile.isFile():
-                    privOutcomeList.append((sRcName, outFile))
+            missingItems = []
+            for sRcName, outcomeFile in privFile.iterEditedOutcomeFiles():
+                if outcomeFile.isFile():
+                    privOutcomeList.append((sRcName, outcomeFile))
                 elif not bPublishAsserted:
-                    missingList.append((sRcName, outFile))
+                    missingItems.append((sRcName, outcomeFile))
 
-            if missingList:
-                sSep = u"\n - "
-                sMissingFiles = sSep.join((u"{}: '{}'".format(rc, f.relPath())
-                                            for rc, f in missingList))
+            if missingItems:
+                sErrMsg = "Missing outcome files:\n"
+                for sRcName, outcomeFile in missingItems:
+                    sFixMsg = ""
+                    if sRcName.endswith("capture"):
+                        sFixMsg = "Do a 'Save And Capture' and retry publishing."
+                    sErrMsg += "\n - " + (' : '.join((outcomeFile.name, sFixMsg)))
 
-                sErrMsg = u"Missing outcome files:\n"
-                sErrMsg += (sSep + sMissingFiles)
-
-                sMsg = sErrMsg + u"\n\nContinue publishing without these outcome files ?"
+                sMsg = sErrMsg + "\n\nContinue publishing without these outcome files ?"
                 sResult = confirmDialog(title='WARNING !',
                                         message=sMsg,
                                         button=["Continue", "Abort"],
@@ -1421,7 +1421,7 @@ Wait for the next file synchronization and retry publishing."""
                 if obsoleteItems:
                     _, sRcName = self.sectionAndNameFromConfig(fail=True)
                     sErrMsg = ("Some outcome files are TOO OLD compared to current '{}':\n"
-                            .format(sRcName))
+                               .format(sRcName))
 
                     for sRcName, outcomeFile in obsoleteItems:
                         sFixMsg = ""

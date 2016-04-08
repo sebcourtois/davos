@@ -1,8 +1,7 @@
 
 import argparse
 
-import os
-os.environ["PYTHONINSPECT"] = "1"
+import os;os.environ["PYTHONINSPECT"] = "1"
 
 try:
     import davos_env

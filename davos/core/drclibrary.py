@@ -258,7 +258,11 @@ class DrcLibrary(DrcDir):
         dbCacheKey = normCase(sDbPath)
         logMsg(u"caching: '{}'".format(dbCacheKey), log='debug')
 
-        self._cachedDbNodes[dbCacheKey] = dbnode
+        cachedDbNode = self._cachedDbNodes.get(dbCacheKey)
+        if cachedDbNode:
+            cachedDbNode.refresh(dbnode._data)
+        else:
+            self._cachedDbNodes[dbCacheKey] = dbnode
 
     def _weakDir(self, pathOrInfo, **kwargs):
         return self.getEntry(pathOrInfo, weak=True, drcType=self.__class__.classDir,

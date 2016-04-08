@@ -1,12 +1,14 @@
 
 import argparse
+import os;osp = os.path
+import fnmatch
 
-import os
-
-from pytd.util.sysutils import inDevMode, timer, toStr
+from pytd.util.sysutils import inDevMode, timer, toStr, argToTuple
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.logutils import logMsg
 from pytd.gui.itemviews.utils import toDisplayText
+
+from pytd.util.utiltypes import MemSize
 
 try:
     import davos_env
@@ -14,7 +16,7 @@ try:
 except ImportError:pass
 
 from davos.core.damproject import DamProject
-from davos.core.damtypes import *
+from davos.core.damtypes import DamAsset, DamShot
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--project", "-p", default=os.environ.get("DAVOS_INIT_PROJECT"))
@@ -156,4 +158,69 @@ def addMissingSyncFlags():
         if not movFile.getSyncData(fromDb=False):
             print "updated:", movFile._dbnode.setData(data)
             continue
+
+def iterFileFromDb(sRootDirPath, sFileSuffix):
+
+    if not sRootDirPath.startswith("/"):
+        sRootDirPath = "/" + sRootDirPath
+
+    if not sRootDirPath.endswith("/"):
+        sRootDirPath += "/"
+
+    library = proj.libraryFromDbPath(sRootDirPath)
+    #print library
+
+    sSuffix, sExt = sFileSuffix.rsplit('.', 1)
+    if not sSuffix:
+        sQuery = (u"file:/^{}(.(?!-v\d{{3}}))*\.{}$/i".replace(u'?', u'%3F')
+                  .format(sRootDirPath, sExt))
+    else:
+        sQuery = (u"file:/^{}.*{}\.{}$/i"
+                  .format(sRootDirPath, sSuffix, sExt))
+
+    #print sQuery
+
+    dbNodeList = proj._db.findNodes(sQuery)
+    for n in dbNodeList:
+        f = proj.entryFromDbNode(n, library=library)
+        yield f
+
+def logRcFileData(sDbDirPath, sFilePattern, sortBy=""):
+
+    count = 0
+    sizeSum = 0
+
+    files = iterFileFromDb(sDbDirPath, sFilePattern)
+    if sortBy:
+        files = sorted(files, key=lambda f:getattr(f, sortBy))
+
+    for f in files:
+        print "{:<48}| {:<15}| {}".format(f.name, toDisplayText(f.fileSize),
+                                         toDisplayText(f.fsMtime))
+        sizeSum += f.fileSize
+        count += 1
+
+    sMsg = "- {} '{}'  files".format(count, sFilePattern)
+    print "{:<48}| {:<15}".format(sMsg, toDisplayText(MemSize(sizeSum)))
+
+def setFileSyncRules(files, sRuleList, dryRun=True):
+
+    data = proj._evalSyncRules(sRuleList)
+    data["sync_rules"] = ",".join(sRuleList)
+
+    items = tuple((f, f.getDbNode(fromDb=False)) for f in files)
+
+    sMsg = ""
+    for f in (f for f, n in items if not n):
+        sMsg += "\n{} has no cached Db Node !".format(f)
+    if sMsg:
+        raise RuntimeError(sMsg)
+
+    dbNodes = tuple((n for _, n in items if n))
+    if not dryRun:
+        proj._db.updateNodes(dbNodes, data)
+
+    for f, _ in ((f, n) for f, n in items if n):
+        f.refresh(dbNode=False)
+
 

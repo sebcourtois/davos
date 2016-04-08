@@ -3,14 +3,15 @@ import os
 import os.path as osp
 import re
 from fnmatch import fnmatch
+from collections import OrderedDict
 
 from pytd.util.fsutils import iterPaths, ignorePatterns, copyFile, pathNorm
 from pytd.util.fsutils import normCase
 from pytd.util.external import parse
 from pytd.util.sysutils import qtGuiApp, argToTuple
 from pytd.util.strutils import assertChars
-from collections import OrderedDict
 
+from davos.core.drctypes import DrcFile
 
 class DamUser(object):
 
@@ -53,9 +54,10 @@ class DamEntity(object):
         for sAttr, value in nameParts.named.iteritems():
             setattr(self, sAttr, value)
 
-    def getRcFile(self, sSpace, sRcName="entity_dir", default="NoEntry", **kwargs):
+    def getRcFile(self, sSpace, sRcName, default="NoEntry", **kwargs):
 
         bWeak = kwargs.pop("weak", False)
+        bFail = kwargs.pop("fail", False)
 
         if bWeak:
             try:
@@ -67,13 +69,14 @@ class DamEntity(object):
                 return default
             drcFile = self.getLibrary(sSpace)._weakFile(sRcPath, **kwargs)
         else:
-            drcFile = self.getResource(sSpace, sRcName, default, **kwargs)
+            drcFile = self.getResource(sSpace, sRcName, default, isFile=True, fail=bFail, **kwargs)
 
         return drcFile
 
     def getResource(self, sSpace, sRcName="entity_dir", default="NoEntry", **kwargs):
 
         bFail = kwargs.pop("fail", False)
+        bFile = kwargs.pop("isFile", False)
 
         try:
             sRcPath = self.getPath(sSpace, pathVar=sRcName)
@@ -87,12 +90,11 @@ class DamEntity(object):
         library = self.getLibrary(sSpace)
 
         drcEntry = proj.entryFromPath(sRcPath, library=library, **kwargs)
-        if (not drcEntry) and bFail:
-            if sRcName != "entity_dir":
-                sMsg = "{}'s resource not found: '{}' !".format(self, sRcPath)
-            else:
-                sMsg = "{}'s directory not found: '{}' !".format(self, sRcPath)
+        if bFile and drcEntry and (not isinstance(drcEntry, DrcFile)):
+            drcEntry = None
 
+        if bFail and (not drcEntry):
+            sMsg = "No such {}: '{}'".format("file" if bFile else "resource", sRcPath)
             raise RuntimeError(sMsg)
 
         return drcEntry

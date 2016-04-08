@@ -455,7 +455,12 @@ class DamProject(object):
         sDbPath = dbnode.getField('file')
         if library is None:
             library = self.libraryFromDbPath(sDbPath)
-        return library.entryFromDbPath(sDbPath, dbNode=False, **kwargs)
+        drcEntry = library.entryFromDbPath(sDbPath, dbNode=False, **kwargs)
+        if drcEntry:
+            library._addDbNodeToCache(dbnode)
+            drcEntry.refresh(simple=True, dbNode=False)
+
+        return drcEntry
 
     def libraryFromDbPath(self, sDbPath):
 
@@ -1077,7 +1082,7 @@ class DamProject(object):
         return syncData
 
     def listAllSites(self):
-        return self.getVar("project", "all_sync_sites")
+        return list(self.getVar("project", "all_sync_sites"))
 
     def listAllSgAssets(self, includeOmitted=False, moreFilters=None, moreFields=None):
 

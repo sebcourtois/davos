@@ -506,7 +506,7 @@ class DrcEntry(DrcMetaObject):
             sAbsPathIter, dbNodeDct = self.__beginApplySyncData()
 
         # set sync rules before actually applying sync data on each child nodes
-        if bRefresh:
+        if self._askedToRefresh(bRefresh):
             self.refresh(simple=True)
 
         if self.getPrpty("syncRules") != in_sRuleList:
@@ -574,7 +574,6 @@ class DrcEntry(DrcMetaObject):
 
         ruledNodes = self.listChildDbNodes("sync_rules:/.+/", recursive=True)
         if ruledNodes:
-
             for n in ruledNodes:
                 ruledEntry = library.entryFromDbPath(n.file, dbNode=False)
                 if not ruledEntry:
@@ -2123,8 +2122,34 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
         return ""
 
-    def setSyncRules(self, sRuleList, **kwargs):
-        return DrcEntry.setSyncRules(self, sRuleList, applyRules=False, **kwargs)
+    def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
+
+        bRefresh = kwargs.get("refresh")
+
+        drcEntry = None
+        if not in_sRuleList:
+            sRuleList, drcEntry = self.inheritedSyncRules()
+        else:
+            sRuleList = in_sRuleList
+
+        if applyRules:
+            syncData = self._evalSyncRules(sRuleList)
+            print self, "applies", syncData, "..."
+            if drcEntry:
+                print '    ...inherited from', drcEntry
+
+        # set sync rules before actually applying sync data on each child nodes
+        if self._askedToRefresh(bRefresh):
+            self.refresh(simple=True)
+
+        if self.getPrpty("syncRules") != in_sRuleList:
+            if not self._setPrpty("syncRules", in_sRuleList):
+                return False
+
+        if applyRules:
+            self._dbnode.setData(syncData)
+
+        return True
 
     def nextVersionName(self):
         v = self.currentVersion + 1

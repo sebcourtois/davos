@@ -187,6 +187,8 @@ def iterFileFromDb(sRootDirPath, sFileSuffix):
 
 def logRcFileData(sDbDirPath, sFilePattern, sortBy=""):
 
+    sAllSites = proj.listAllSites()
+
     count = 0
     sizeSum = 0
 
@@ -195,8 +197,12 @@ def logRcFileData(sDbDirPath, sFilePattern, sortBy=""):
         files = sorted(files, key=lambda f:getattr(f, sortBy))
 
     for f in files:
-        print "{:<48}| {:<15}| {}".format(f.name, toDisplayText(f.fileSize),
-                                         toDisplayText(f.fsMtime))
+
+        syncData = f._dbnode.getData(*sAllSites)
+
+        print "{:<48}| {:<15}| {:<30}| {}".format(f.name, toDisplayText(f.fileSize),
+                                                  toDisplayText(f.fsMtime),
+                                                  ", ".join(sorted(syncData.iterkeys())))
         sizeSum += f.fileSize
         count += 1
 

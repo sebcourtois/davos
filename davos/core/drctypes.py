@@ -170,6 +170,14 @@ class DrcEntry(DrcMetaObject):
 
         self.loadData(fileInfo, dbNode=dbNode)
 
+    def _askedToRefresh(self, bRefresh):
+
+        if (not bRefresh) and (not self._dbnode):
+            print u"{}'s DbNode not loaded so forced to refresh.".format(self)
+            return True
+
+        return bRefresh
+
     def isPublic(self):
         return self.library.space == "public"
 
@@ -988,14 +996,6 @@ class DrcFile(DrcEntry):
             sMsg = """File appears to have been modified from another site.
 Wait for the next file synchronization and retry publishing."""
             raise AssertionError(sMsg)
-
-    def _askedToRefresh(self, bRefresh):
-
-        if (not bRefresh) and (not self._dbnode):
-            print u"{}'s DbNode not loaded so forced to refresh.".format(self)
-            return True
-
-        return bRefresh
 
     def isUpToDate(self, refresh=True, strict=False):
 

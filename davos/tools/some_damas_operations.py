@@ -1,7 +1,6 @@
 
 import argparse
 import os;osp = os.path
-import fnmatch
 
 from pytd.util.sysutils import inDevMode, timer, toStr, argToTuple
 from pytd.util.qtutils import setWaitCursor
@@ -159,7 +158,7 @@ def addMissingSyncFlags():
             print "updated:", movFile._dbnode.setData(data)
             continue
 
-def iterFileFromDb(sRootDirPath, sFileSuffix):
+def iterFileFromDb(sRootDirPath, sFileSuffix, data=None, noVersions=False):
 
     if not sRootDirPath.startswith("/"):
         sRootDirPath = "/" + sRootDirPath
@@ -171,28 +170,37 @@ def iterFileFromDb(sRootDirPath, sFileSuffix):
     #print library
 
     sSuffix, sExt = sFileSuffix.rsplit('.', 1)
-    if not sSuffix:
+    if not sExt:
+        sExt = u".+"
+    if (not sSuffix) and noVersions:
         sQuery = (u"file:/^{}(.(?!-v\d{{3}}))*\.{}$/i".replace(u'?', u'%3F')
                   .format(sRootDirPath, sExt))
     else:
         sQuery = (u"file:/^{}.*{}\.{}$/i"
                   .format(sRootDirPath, sSuffix, sExt))
 
-    #print sQuery
+    if data:
+        for k, v in data.iteritems():
+            if v is None:
+                continue
+            sQuery += " {}:{}".format(k, v)
+
+    print sQuery
 
     dbNodeList = proj._db.findNodes(sQuery)
     for n in dbNodeList:
-        f = proj.entryFromDbNode(n, library=library)
-        yield f
+        f = proj.entryFromDbNode(n, library=library, weak=True)
+        if f:
+            yield f
 
-def logRcFileData(sDbDirPath, sFilePattern, sortBy=""):
+def logRcFileData(sDbDirPath, sFilePattern, sortBy="", data=None):
 
     sAllSites = proj.listAllSites()
 
     count = 0
     sizeSum = 0
 
-    files = iterFileFromDb(sDbDirPath, sFilePattern)
+    files = iterFileFromDb(sDbDirPath, sFilePattern, data=data)
     if sortBy:
         files = sorted(files, key=lambda f:getattr(f, sortBy))
 
@@ -202,7 +210,9 @@ def logRcFileData(sDbDirPath, sFilePattern, sortBy=""):
 
         print "{:<48}| {:<15}| {:<30}| {}".format(f.name, toDisplayText(f.fileSize),
                                                   toDisplayText(f.fsMtime),
-                                                  ", ".join(sorted(syncData.iterkeys())))
+                                                  syncData,
+                                                  #", ".join(sorted(syncData.iterkeys())),
+                                                  )
         sizeSum += f.fileSize
         count += 1
 
@@ -211,22 +221,31 @@ def logRcFileData(sDbDirPath, sFilePattern, sortBy=""):
 
 def setFileSyncRules(files, sRuleList, dryRun=True):
 
-    data = proj._evalSyncRules(sRuleList)
-    data["sync_rules"] = ",".join(sRuleList)
+    syncData = proj._evalSyncRules(sRuleList)
+    syncData["sync_rules"] = ",".join(sRuleList)
+    prunedData = dict((k, v) for k, v in syncData.iteritems() if v is not None)
 
     items = tuple((f, f.getDbNode(fromDb=False)) for f in files)
 
     sMsg = ""
     for f in (f for f, n in items if not n):
-        sMsg += "\n{} has no cached Db Node !".format(f)
+        sMsg += "\n{} has no cached DbNode !".format(f)
     if sMsg:
         raise RuntimeError(sMsg)
 
-    dbNodes = tuple((n for _, n in items if n))
+    def updNeeded(dbNode, cmpData):
+        data = dbNode.getData(*cmpData.keys())
+        return (data != cmpData)
+
+    dbNodes = tuple((n for _, n in items if n and updNeeded(n, prunedData)))
+
     if not dryRun:
-        proj._db.updateNodes(dbNodes, data)
+        proj._db.updateNodes(dbNodes, syncData)
+        for f, _ in ((f, n) for f, n in items if n):
+            f.refresh(dbNode=False)
+    else:
+        for n in dbNodes:
+            print n.dataRepr()
 
-    for f, _ in ((f, n) for f, n in items if n):
-        f.refresh(dbNode=False)
-
+    print len(dbNodes)
 

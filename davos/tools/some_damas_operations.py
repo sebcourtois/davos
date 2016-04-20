@@ -172,6 +172,10 @@ def iterFileFromDb(sRootDirPath, sFileSuffix, data=None, noVersions=False):
     sSuffix, sExt = sFileSuffix.rsplit('.', 1)
     if not sExt:
         sExt = u".+"
+
+    if "*" in sSuffix:
+        sSuffix = sSuffix.replace("*", ".*")
+
     if (not sSuffix) and noVersions:
         sQuery = (u"file:/^{}(.(?!-v\d{{3}}))*\.{}$/i".replace(u'?', u'%3F')
                   .format(sRootDirPath, sExt))
@@ -193,14 +197,14 @@ def iterFileFromDb(sRootDirPath, sFileSuffix, data=None, noVersions=False):
         if f:
             yield f
 
-def logRcFileData(sDbDirPath, sFilePattern, sortBy="", data=None):
+def logRcFileData(sDbDirPath, sFilePattern, sortBy="", **kwargs):
 
     sAllSites = proj.listAllSites()
 
     count = 0
     sizeSum = 0
 
-    files = iterFileFromDb(sDbDirPath, sFilePattern, data=data)
+    files = iterFileFromDb(sDbDirPath, sFilePattern, **kwargs)
     if sortBy:
         files = sorted(files, key=lambda f:getattr(f, sortBy))
 

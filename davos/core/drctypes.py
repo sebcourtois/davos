@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import filecmp
 from fnmatch import fnmatch
 import shutil
+import errno
 
 from PySide.QtCore import QDir
 
@@ -987,13 +988,20 @@ class DrcFile(DrcEntry):
 
         assert not self.isVersionFile(), "File is already a version !"
 
+        sAbsPath = self.absPath()
         try:
             proj.isEditableResource(self.absPath(), assertion=True)
         except AssertionError as e:
-            raise AssertionError("File is NOT EDITABLE !\n\n{}".format(toStr(e)))
+            raise AssertionError("File is NOT EDITABLE:\n\n    {}".format(toStr(e)))
+
+        try:
+            open(sAbsPath, "a+b").close()
+        except IOError as e:
+            if e.errno == errno.EACCES:
+                raise AssertionError("File is NOT WRITABLE:\n\n    {}".format(toStr(e)))
 
         if not self.isUpToDate():
-            sMsg = """File appears to have been modified from another site.
+            sMsg = """File seems to have been modified from another site.
 Wait for the next file synchronization and retry publishing."""
             raise AssertionError(sMsg)
 
@@ -1360,7 +1368,7 @@ Wait for the next file synchronization and retry publishing."""
             assert not privFile.isVersionFile(), "File is already a version !"
 
             p = privFile.absPath()
-            self._assertNewVersion(p)
+            self._assertPublishable(p)
 
             sPattern = pathSuffixed(self.name, '*')
             sSrcFilename = osp.basename(p)
@@ -1438,6 +1446,10 @@ Wait for the next file synchronization and retry publishing."""
 
                     raise AssertionError(sErrMsg.replace("\n\n", "\n"))
 
+            outcomePairs = tuple((f.getPublicFile(fail=True), f) for _, f in privOutcomeList)
+            for pubOutcome, privOutcome in outcomePairs:
+                pubOutcome.assertEditedVersion(privOutcome, outcomes=False, remember=remember)
+
         if remember:
             privFile.publishAsserted = True
 
@@ -1463,7 +1475,7 @@ Wait for the next file synchronization and retry publishing."""
         newVersFile = None
 
         if bAssertions:
-            self._assertNewVersion(sSrcFilePath)
+            self._assertPublishable(sSrcFilePath)
 
         bDiffers, sSrcChecksum = self.differsFrom(sSrcFilePath)
         if not bDiffers:
@@ -1562,21 +1574,32 @@ Continue publishing WITHOUT Shotgun Version ??"
             else:
                 break
 
-#        # copy metadata from version file to head file
-#        try:
-#            self.copyValuesFrom(newVersFile)
-#        except Exception as e:
-#            self._abortPublish(e, newVersFile, sgVersion)
-#            raise
-
         # copy source file over head file
         while True:
             bValuesCopied = False
             try:
+                sAbsPath = self.absPath()
                 self.copyValuesFrom(newVersFile)
                 bValuesCopied = True
-                # calls copy2() to avoid access error when file is just read from another process
-                shutil.copy2(sSrcFilePath, self.absPath())
+                try:
+                    os.rename(sAbsPath, sAbsPath)
+                except OSError as e:
+                    if e.errno != errno.EACCES:
+                        raise
+                    else:
+                        #print "overwrite the file in place if no access"
+                        shutil.copy2(sSrcFilePath, sAbsPath)
+                else:
+                    sTmpFilePath = sAbsPath + ".tmp"
+                    try:
+                        copyFile(sSrcFilePath, sTmpFilePath)
+                        if os.name == "nt" and osp.exists(sAbsPath):
+                            os.remove(sAbsPath)
+                        os.rename(sTmpFilePath, sAbsPath)
+                    finally:
+                        if osp.exists(sTmpFilePath):
+                            os.remove(sTmpFilePath)
+
             except Exception as e:
                 sMsg = "Failed to update head file: '{}'\n\n".format(self.name)
                 sResult = confirmDialog(title='SORRY !',
@@ -1693,7 +1716,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         return versionFile, sgVersion
 
-    def _assertNewVersion(self, sSrcFilePath):
+    def _assertPublishable(self, sSrcFilePath):
 
         sSrcExt = osp.splitext(sSrcFilePath)[1].lower()
         sCurExt = osp.splitext(self.name)[1].lower()
@@ -1701,8 +1724,14 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             raise AssertionError("Bad file extension: Expected '{}', got '{}' !"
                                  .format(sCurExt, sSrcExt))
 
+        try:
+            open(self.absPath(), "a+b").close()
+        except IOError as e:
+            if e.errno == errno.EACCES:
+                raise AssertionError("File is NOT WRITABLE:\n\n    {}".format(toStr(e)))
+
         if not self.isUpToDate():
-            sMsg = """{} appears to have been modified from another site.
+            sMsg = """{} seems to have been modified from another site.
 Wait for the next file synchronization and retry publishing.""".format(self)
             raise AssertionError(sMsg)
 
@@ -1836,8 +1865,14 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         versionFile._setPrpty("sourceFile", sSrcFilePath, write=False)
         #versionFile._setPrpty("author", sLoggedUser, write=False)
         versionFile._setPrpty("currentVersion", iVersion, write=False)
+        versionFile._setPrpty("sourceSize", osp.getsize(sSrcFilePath), write=False)
 
-        sPropertyList = ("checksum", "comment", "sourceFile", "currentVersion",)
+        sOrigin = os.environ.get("DAVOS_SITE", "")
+        if sOrigin:
+            versionFile._setPrpty("origin", sOrigin, write=False)
+
+        sPropertyList = ("checksum", "comment", "currentVersion",
+                         "sourceFile", "sourceSize", "origin")
         versData = versionFile.dataToStore(sPropertyList)
 
         syncData = self.getSyncData()

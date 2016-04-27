@@ -182,7 +182,7 @@ DrcFileProperties = [
     'copyable':True,
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Publish Date',
+    'uiDisplay':'Published On',
     'uiCategory':'04_Version',
     }
 ),
@@ -231,6 +231,38 @@ DrcFileProperties = [
     'uiVisible':True,
     'uiDisplay':'',
     'uiCategory':'04_Version',
+    }
+),
+('origin',
+    {
+    'type':'db_str',
+    'isMulti':False,
+    'default':'',
+    'accessor':'_dbnode',
+    'reader':'getField(origin)',
+    'writer':'setField(origin)',
+    'lazy':True,
+    'copyable':True,
+    'uiEditable':Eds.Disabled,
+    'uiVisible':True,
+    'uiDisplay':'Published From',
+    'uiCategory':None,
+    }
+),
+('sourceSize',
+    {
+    'type':'db_size',
+    'isMulti':False,
+    'default':0,
+    'accessor':'_dbnode',
+    'reader':'getField(source_size)',
+    'writer':'setField(source_size)',
+    'lazy':True,
+    'copyable':True,
+    'uiEditable':Eds.Disabled,
+    'uiVisible':True,
+    'uiDisplay':'',
+    'uiCategory':None,
     }
 ),
 ('checksum',
@@ -355,6 +387,14 @@ class DbBoolProperty(DbIntProperty):
     def read(self):
         return bool(DbIntProperty.read(self))
 
+class DbSizeProperty(DbIntProperty):
+
+    def __init__(self, sProperty, metaobj):
+        super(DbSizeProperty, self).__init__(sProperty, metaobj)
+
+    def read(self):
+        return MemSize(DbIntProperty.read(self))
+
 class DbSyncProperty(DbBoolProperty):
 
     def __init__(self, sProperty, metaobj):
@@ -420,6 +460,7 @@ class PropertyFactory(BasePropertyFactory):
     'db_bool': DbBoolProperty,
     'db_sync': DbSyncProperty,
     'db_time' : DbTimeProperty,
+    'db_size' : DbSizeProperty,
     }
 
 class DrcMetaObject(MetaObject):

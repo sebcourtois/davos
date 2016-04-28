@@ -1014,13 +1014,11 @@ Wait for the next file synchronization and retry publishing."""
             return True
 
         if strict:
-
             if not self.dbMtime:
                 return True
 
             if self.dbMtime == self.fsMtime:
                 return True
-
         else:
             iDbVers = self.currentVersion
             versionFile = self.latestVersionFile(refresh=False)
@@ -1716,7 +1714,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         return versionFile, sgVersion
 
-    def _assertPublishable(self, sSrcFilePath):
+    def _assertPublishable(self, sSrcFilePath, refresh=True):
 
         sSrcExt = osp.splitext(sSrcFilePath)[1].lower()
         sCurExt = osp.splitext(self.name)[1].lower()
@@ -1730,7 +1728,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             if e.errno == errno.EACCES:
                 raise AssertionError("File is NOT WRITABLE:\n\n    {}".format(toStr(e)))
 
-        if not self.isUpToDate():
+        if not self.isUpToDate(refresh=refresh):
             sMsg = """{} seems to have been modified from another site.
 Wait for the next file synchronization and retry publishing.""".format(self)
             raise AssertionError(sMsg)

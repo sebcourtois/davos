@@ -1084,6 +1084,17 @@ class DamProject(object):
     def listAllSites(self):
         return list(self.getVar("project", "all_sync_sites"))
 
+    def getCurrentSite(self):
+        sSite = os.environ.get("DAVOS_SITE")
+        if not sSite:
+            raise EnvironmentError("DAVOS_SITE not defined.")
+        else:
+            sSiteList = self.listAllSites()
+            if sSite not in sSiteList:
+                raise EnvironmentError("Invalid DAVOS_SITE: '{}'. Expected one of: {}."
+                                       .format(sSite, ", ".join(sSiteList)))
+        return sSite
+
     def listAllSgAssets(self, includeOmitted=False, moreFilters=None, moreFields=None):
 
         shotgundb = self._shotgundb
@@ -1221,9 +1232,9 @@ class DamProject(object):
             sConfirm = confirmDialog(title='WARNING !',
                                      message=msg + u"\n\nShould I create them ?",
                                      button=['Yes', 'No'],
-                                     defaultButton='Cancel',
-                                     cancelButton='Cancel',
-                                     dismissString='Cancel',
+                                     defaultButton='No',
+                                     cancelButton='No',
+                                     dismissString='No',
                                      icon="warning")
 
             if sConfirm == 'No':

@@ -253,3 +253,26 @@ def setFileSyncRules(files, sRuleList, dryRun=True):
 
     print len(dbNodes)
 
+def setOriginsFromSourceFile(dryRun=True):
+
+    originItems = [("\\\\ZOMBILLENIUM\\ZOMBIDAMAS\\", "dmn_angouleme"),
+                   ("\\\\lv7000_fileserver\\Zombidamas\\", "dream_wall"),
+                   ("\\\\ZOMBIWALK\\Projects\\", "dmn_paris"),
+                   ("\\\\Servnas02\\zombidamas\\", "pipangai")]
+
+    query = {"origin":{"$exists":True}}
+    withOrigIds = proj._damasdb.search_mongo(query, None, None, None)
+
+    for sSrcPath, sSite in originItems:
+
+        p = sSrcPath.replace("\\", "/")
+        ids = tuple(id_ for id_ in proj._damasdb.search("sourceFile:/^{}/i".format(p))
+                    if id_ not in withOrigIds)
+
+        print len(ids), sSite, p
+
+#        for n in proj._db.nodeForIds(ids[:50]):
+#            print n.dataRepr('file', 'origin', 'sourceFile')
+
+        if not dryRun:
+            proj._db._update(ids, {"origin":sSite})

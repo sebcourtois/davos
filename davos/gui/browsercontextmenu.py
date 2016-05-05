@@ -63,7 +63,7 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"separator"           , "menu": "Main"},
 
         { "label":"Shotgun Page"        , "menu": "Go To"   , "fnc":self.showShotgunPage                },
-        { "label":"Private Location"    , "menu": "Go To"   , "fnc":self.showPrivateLoc                 },
+        { "label":"Private Location"    , "menu": "Go To"   , "fnc":self.showPrivateLocation            },
         { "label":"Public Location"     , "menu": "Go To"   , "fnc":self.showLocation       , "dev":True},
 
         { "label":"Simple Folder"       , "menu": "Add New"  , "fnc":self.createNewDirectory        },
@@ -73,13 +73,14 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Update Entity Folders..." , "menu": "Shotgun", "fnc":self.createDirsAndFiles , "kwargs":{"update":True}},
 
         { "label":"Make Private Folder" , "menu": "Advanced", "fnc":self.createPrivateDirs  , "dev":False},
+        { "label":"Update To Latest Version", "menu": "Advanced", "fnc":self.updateToLatest  , "dev":False},
         { "label":"separator"           , "menu": "Advanced"},
         { "label":"Remove Selected"     , "menu": "Advanced", "fnc":self.removeItems        , "dev":True},
         { "label":"Publish To Shotgun"  , "menu": "Advanced", "fnc":self.publishSgVersions  , "dev":True},
 
         { "label":"separator"           , "menu": "Main"},
         { "label":"Log Data"            , "menu": "DrcEntry", "fnc":self.logData            , "dev":True},
-        { "label":"Fix Not Up-to-date"  , "menu": "DrcEntry", "fnc":self.fixNotUpToDate     , "dev":True},
+#        { "label":"Fix Not Up-to-date"  , "menu": "DrcEntry", "fnc":self.fixNotUpToDate     , "dev":True},
 
         { "label":"Log Data"            , "menu": "DbNode"  , "fnc":self.logDbNodeData      , "dev":True},
         { "label":"Delete"              , "menu": "DbNode"  , "fnc":self.deleteDbNode       , "dev":True},
@@ -104,7 +105,7 @@ class BrowserContextMenu(BaseContextMenu):
 
         try:
             pubFile = itemList[-1]._metaobj
-            pubFile.edit(openFile=True, existing="choose")
+            pubFile.edit(openFile=True, existing="choose", prompt=True)
         finally:
             proj.mayaLoadReferences = True
 
@@ -402,25 +403,15 @@ class BrowserContextMenu(BaseContextMenu):
         damEntity = drcEntry.getEntity(fail=True)
         damEntity.showShotgunPage()
 
-    def showPrivateLoc(self, *itemList):
+    def showPrivateLocation(self, *itemList):
 
         item = itemList[-1]
         drcEntry = item._metaobj
 
-        pubDir = drcEntry
         if isinstance(drcEntry, DrcFile):
-            pubDir = drcEntry.parentDir()
-
-        privDir = pubDir.getHomonym("private")
-
-        if not privDir:
-            confirmDialog(title='SORRY !',
-                        message="Private directory not found !",
-                        button=["OK"],
-                        icon="critical")
-            return
-
-        privDir.showInExplorer(select=True)
+            drcEntry.getPrivateFile(weak=True).showInExplorer()
+        else:
+            drcEntry.getHomonym("private", weak=True).showInExplorer(select=True)
 
     def showLocation(self, *itemList):
         item = itemList[-1]
@@ -537,22 +528,30 @@ class BrowserContextMenu(BaseContextMenu):
 
     createPrivateDirs.auth_types = ("DrcDir",)
 
+    def updateToLatest(self, *itemList):
+
+        drcFileList = tuple(item._metaobj for item in itemList)
+        for drcFile in drcFileList:
+            drcFile.updateToLatestVersion(prompt=True)
+
+    updateToLatest.auth_types = ("DrcFile",)
+
     def logData(self, *itemList):
 
         for item in itemList:
             item._metaobj.logData()
 
-    def fixNotUpToDate(self, *itemList):
-
-#        proj = self.model()._metamodel
-
-#        if proj.name != "zombtest":
-#            raise EnvironmentError("No allowed in project: '{}'".format(proj.name))
-
-        for item in itemList:
-
-            drcFile = item._metaobj
-            fsMTime = drcFile.getPrpty("fsMtime")
-            drcFile._setPrpty("dbMtime", fsMTime)
-            drcFile.refresh()
+#    def fixNotUpToDate(self, *itemList):
+#
+##        proj = self.model()._metamodel
+#
+##        if proj.name != "zombtest":
+##            raise EnvironmentError("No allowed in project: '{}'".format(proj.name))
+#
+#        for item in itemList:
+#
+#            drcFile = item._metaobj
+#            fsMTime = drcFile.getPrpty("fsMtime")
+#            drcFile._setPrpty("dbMtime", fsMTime)
+#            drcFile.refresh()
 

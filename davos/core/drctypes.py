@@ -37,6 +37,7 @@ from .utils import splitStep
 
 from pytd.util import fsutils
 copyFile = setWaitCursor(fsutils.copyFile)
+shutilCopy2 = setWaitCursor(shutil.copy2)
 
 _COPY_PRIV_SPACE_MSG = """
 You have {0} version of '{1}':
@@ -44,7 +45,6 @@ You have {0} version of '{1}':
     private file: {2}
     public  file: {3}
 """
-
 
 class DrcEntry(DrcMetaObject):
 
@@ -704,7 +704,6 @@ class DrcEntry(DrcMetaObject):
     def showInExplorer(self, **kwargs):
 
         sPath = self.absPath()
-        #assert self.isPrivate(), "File is NOT private: '{}'".format(sPath)
 
         return showPathInExplorer(sPath, **kwargs)
 
@@ -959,30 +958,31 @@ class DrcFile(DrcEntry):
                                       .format(sAppTitle))
 
 
-    def edit(self, openFile=False, existing=""):
+    def edit(self, openFile=False, existing="", prompt=False):
         logMsg(log='all')
-
-        self._assertEditable()
-
-        privFile = None
 
         if not self.setLocked(True):
             return None
 
+        privFile = None
         try:
+            editSrcFile = self._assertEditable(refresh=False, newerFix=True, prompt=prompt)
+            if editSrcFile == self:
+                editSrcFile = None
+
             privFile, _ = self.copyToPrivateSpace(suffix=self.makeEditSuffix(),
-                                                  existing=existing)
+                                                  existing=existing,
+                                                  sourceFile=editSrcFile)
         finally:
             if not privFile:
                 self.restoreLockState()
-                return None
 
         if openFile and (not hostApp()):
             privFile.showInExplorer()
 
         return privFile
 
-    def _assertEditable(self):
+    def _assertEditable(self, **kwargs):
 
         proj = self.library.project
 
@@ -1000,47 +1000,129 @@ class DrcFile(DrcEntry):
             if e.errno == errno.EACCES:
                 raise AssertionError("File is NOT WRITABLE:\n\n    {}".format(toStr(e)))
 
-        if not self.isUpToDate():
-            sMsg = """File seems to have been modified from another site.
-Wait for the next file synchronization and retry publishing."""
-            raise AssertionError(sMsg)
+        return self.assertLatestFile(**kwargs)
 
-    def isUpToDate(self, refresh=True, strict=False):
+    def updateToLatestVersion(self, **kwargs):
+
+        assert not self.isVersionFile(), "Cannot be applied onto a version file !"
+
+        latestFile = self.assertLatestFile(newerFix=True, strict=False, **kwargs)
+        if latestFile != self:
+            logMsg(u"\nCopying '{}'\n   over '{}'".format(latestFile.absPath(), self.absPath()))
+            shutilCopy2(latestFile.absPath(), self.absPath())
+            self.refresh(dbNode=False)
+
+    def assertUpToDate(self, refresh=True):
+        return self.assertLatestFile(refresh=refresh, strict=True,
+                                     newerFix=False, prompt=False)
+
+    def assertLatestFile(self, refresh=True, newerFix=False, prompt=False, strict=False):
+
+        sCurSite = self.library.project.getCurrentSite()
 
         if self._askedToRefresh(refresh):
             self.refresh(simple=True)
 
-        if not self.currentVersion:
-            return True
+        curVers = self.currentVersion
+        if not curVers:
+            return self
 
-        if strict:
-            if not self.dbMtime:
-                return True
+        sLatestOrig = self.origin
+        bSameOrig = (sCurSite == sLatestOrig)
+        sOrigMsg = "(from '{}')".format(sLatestOrig) if (sLatestOrig and (not bSameOrig)) else ""
 
-            if self.dbMtime == self.fsMtime:
-                return True
-        else:
-            iDbVers = self.currentVersion
-            versionFile = self.latestVersionFile(refresh=False)
-            iFsVers = versionFile.versionFromName() if versionFile else 0
+        versionFile = self.getVersionFile(curVers, weak=True, dbNode=False)
+        sHeadName = self.name
+        sVersName = versionFile.name
 
-            if iDbVers == iFsVers:
-
-                if self.fileSize != versionFile.fileSize:
-                    return False
-
-                td = versionFile.fsMtime - self.fsMtime
-                if td <= timedelta(0, 3600):
-                    return True
+        if not versionFile.exists():
+            if sLatestOrig:
+                if not bSameOrig:
+                    raise AssertionError("'{}' not yet received from '{}'."
+                                         .format(sVersName, sLatestOrig))
                 else:
-                    return False
-
-            elif iDbVers < iFsVers:
-                msg = ("Found inconsistent versions: DB at v{} < file at v{} !"
-                       .format(iDbVers, iFsVers))
-                raise ValueError(msg)
+                    raise AssertionError("Latest version missing: '{}' !"
+                                         .format(sVersName))
             else:
-                return False
+                raise AssertionError("'{}' not yet received or missing."
+                                     .format(sVersName))
+
+        headTime = self.fsMtime
+        versTime = versionFile.fsMtime
+        headSize = self.fileSize
+        versSize = versionFile.fileSize
+        sHeadTime = headTime.strftime("%Y-%m-%d %H:%M:%S")
+        sVersTime = versTime.strftime("%Y-%m-%d %H:%M:%S")
+
+        sFixMsg = ("\nFIX IT: 'File Browser > Right Click > Advanced > Update To Latest Version' on '{}'.\n\n"
+                   .format(sHeadName))
+
+        # tests if head file is up-to-date and returns it if so
+        if headTime == versTime:
+            if headSize == versSize:
+                return self
+            elif strict:
+                sMsg = """
+Current file and latest version NOT the same !
+    {hn:<{w}} : {hs:.1cM}
+    {vn:<{w}} : {vs:.1cM} {orig}
+""".lstrip()
+                sMsg = sMsg.format(hn=sHeadName, hs=headSize,
+                                   vn=sVersName, vs=versSize,
+                                   orig=sOrigMsg, w=len(sVersName))
+                raise AssertionError(sMsg + sFixMsg)
+
+        sBaseMsg = """
+Current file {cmp} than latest version !
+    {hn:<{w}} : {ht}
+    {vn:<{w}} : {vt} {orig}
+""".lstrip()
+
+        if headTime > versTime:
+
+            sMsg = sBaseMsg.format(hn=sHeadName, ht=sHeadTime,
+                                   vn=sVersName, vt=sVersTime,
+                                   orig=sOrigMsg, w=len(sVersName),
+                                   cmp="NEWER")
+
+            #sMsg += "Probably saved/overwritten without being properly edited and published !\n"
+
+            if (not newerFix) or strict or not (sLatestOrig and bSameOrig):
+                raise AssertionError(sMsg + sFixMsg)
+
+            elif newerFix:
+                sMsg += ("\nCreating a new version NOT TO LOSE any potential WORK on '{}'.\n\n"
+                         .format(sHeadName))
+                if prompt:
+                    res = confirmDialog(title='WARNING !',
+                                        message=sMsg,
+                                        button=['OK', 'Cancel'],
+                                        defaultButton='Cancel',
+                                        cancelButton='Cancel',
+                                        dismissString='Cancel',
+                                        icon="warning")
+                    if res == "Cancel":
+                        raise RuntimeWarning("Canceled !")
+                else:
+                    logMsg(sMsg, warning=True)
+
+                sComment = "head file NEWER than latest version"
+                bAutoUnlock = True if not self.getLockOwner(refresh=refresh) else False
+
+                self.publishVersion(self.absPath(), comment=sComment,
+                                    assertions=False, skipIfSame=False,
+                                    autoLock=True, autoUnlock=bAutoUnlock,
+                                    withSgVersion=False)
+                return self
+
+        elif strict:
+            sMsg = sBaseMsg.format(hn=sHeadName, ht=sHeadTime,
+                                   vn=sVersName, vt=sVersTime,
+                                   orig=sOrigMsg, w=len(sVersName),
+                                   cmp="OLDER")
+            raise AssertionError(sMsg + sFixMsg)
+
+        return versionFile
 
     def iterEditedOutcomeFiles(self):
 
@@ -1112,7 +1194,7 @@ Wait for the next file synchronization and retry publishing."""
 
         return "".join(('-v', padded(v)))
 
-    def copyToPrivateSpace(self, suffix="", existing="", dry_run=False):
+    def copyToPrivateSpace(self, suffix="", existing="", dry_run=False, sourceFile=None):
 
         exisintValues = ('', 'keep', 'abort', 'replace', 'overwrite', 'fail', 'choose')
         if existing not in exisintValues:
@@ -1121,14 +1203,18 @@ Wait for the next file synchronization and retry publishing."""
 
         privFile = self.getPrivateFile(suffix=suffix, weak=True)
 
-        assert self.isFile(), "File does NOT exist !"
+        if sourceFile:
+            sSrcFilePath = sourceFile.absPath()
+        else:
+            sSrcFilePath = self.absPath()
+
+        assert osp.isfile(sSrcFilePath), "File does NOT exist !"
 
         sPrivFilePath = privFile.absPath()
-        sPubFilePath = self.absPath()
         # now let's make the private copy of that file
-        if sPubFilePath == sPrivFilePath:
+        if sSrcFilePath == sPrivFilePath:
             raise ValueError('Source and destination files are identical: "{0}".'
-                             .format(sPubFilePath))
+                             .format(sSrcFilePath))
 
         bDryRun = dry_run
 
@@ -1149,18 +1235,18 @@ Wait for the next file synchronization and retry publishing."""
 
             if existing == "":
 
-                bSameFiles = filecmp.cmp(sPubFilePath, sPrivFilePath, shallow=True)
+                bSameFiles = filecmp.cmp(sSrcFilePath, sPrivFilePath, shallow=True)
 
                 if not bSameFiles:
 
                     privFileTime = datetime.fromtimestamp(osp.getmtime(sPrivFilePath))
-                    pubFileTime = datetime.fromtimestamp(osp.getmtime(sPubFilePath))
+                    pubFileTime = datetime.fromtimestamp(osp.getmtime(sSrcFilePath))
 
                     sState = "an OLDER" if privFileTime < pubFileTime else "a NEWER"
 
                     sMsg = _COPY_PRIV_SPACE_MSG.format(sState, sPrivFileName,
-                                                       privFileTime.strftime("%A, %d-%m-%Y %H:%M"),
-                                                       pubFileTime.strftime("%A, %d-%m-%Y %H:%M"),
+                                                       privFileTime.strftime("%Y-%m-%d %H:%M"),
+                                                       pubFileTime.strftime("%Y-%m-%d %H:%M"),
                                                        )
                     sConfirm = confirmDialog(title='WARNING !'
                                             , message=sMsg.strip('\n')
@@ -1192,11 +1278,11 @@ Wait for the next file synchronization and retry publishing."""
                 pass
 
         if bSameFiles:
-            logMsg('\nAlready copied "{0}" \n\t to: "{1}"'.format(sPubFilePath,
+            logMsg('\nAlready copied "{0}" \n\t to: "{1}"'.format(sSrcFilePath,
                                                                   sPrivFilePath))
         else:
-            # logMsg('\nCoping "{0}" \n\t to: "{1}"'.format(sPubFilePath, sPrivFilePath))
-            _, bCopied = copyFile(sPubFilePath, sPrivFilePath, dry_run=bDryRun)
+            # logMsg('\nCoping "{0}" \n\t to: "{1}"'.format(sSrcFilePath, sPrivFilePath))
+            _, bCopied = copyFile(sSrcFilePath, sPrivFilePath, dry_run=bDryRun)
 
         return toDrcFile(sPrivFilePath), bCopied
 
@@ -1359,6 +1445,8 @@ Wait for the next file synchronization and retry publishing."""
 
         bPublishAsserted = privFile.publishAsserted
 
+        iNxtVers = (self.currentVersion + 1) if version is None else version
+
         if not bPublishAsserted:
 
             assert privFile.isPrivate(), "File must live in a PRIVATE library !"
@@ -1375,7 +1463,6 @@ Wait for the next file synchronization and retry publishing."""
                                      .format(sPattern, sSrcFilename))
 
             iPrivVers = privFile.versionFromName()
-            iNxtVers = (self.currentVersion + 1) if version is None else version
 
             if iPrivVers < iNxtVers:
                 msg = ("A v{} has already been published. You should be editing v{}."
@@ -1446,7 +1533,8 @@ Wait for the next file synchronization and retry publishing."""
 
             outcomePairs = tuple((f.getPublicFile(fail=True), f) for _, f in privOutcomeList)
             for pubOutcome, privOutcome in outcomePairs:
-                pubOutcome.assertEditedVersion(privOutcome, outcomes=False, remember=remember)
+                pubOutcome.assertEditedVersion(privOutcome, version=iNxtVers,
+                                               outcomes=False, remember=remember)
 
         if remember:
             privFile.publishAsserted = True
@@ -1468,6 +1556,7 @@ Wait for the next file synchronization and retry publishing."""
         bAutoUnlock = kwargs.pop("autoUnlock", True)
         bSaveChecksum = kwargs.pop("saveChecksum", False)
         bAssertions = kwargs.pop("assertions", True)
+        bSkipIfSame = kwargs.pop("skipIfSame", True)
 
         sgVersion = None
         newVersFile = None
@@ -1475,8 +1564,8 @@ Wait for the next file synchronization and retry publishing."""
         if bAssertions:
             self._assertPublishable(sSrcFilePath)
 
-        bDiffers, sSrcChecksum = self.differsFrom(sSrcFilePath)
-        if not bDiffers:
+        bDifferent, sSrcChecksum = self.differsFrom(sSrcFilePath)
+        if (not bDifferent) and bSkipIfSame:
             logMsg("Skipping version of {0}: Same file.".format(self))
             return newVersFile, sgVersion
 
@@ -1576,27 +1665,32 @@ Continue publishing WITHOUT Shotgun Version ??"
         while True:
             bValuesCopied = False
             try:
-                sAbsPath = self.absPath()
                 self.copyValuesFrom(newVersFile)
                 bValuesCopied = True
-                try:
-                    os.rename(sAbsPath, sAbsPath)
-                except OSError as e:
-                    if e.errno != errno.EACCES:
-                        raise
-                    else:
-                        #print "overwrite the file in place if no access"
-                        shutil.copy2(sSrcFilePath, sAbsPath)
-                else:
-                    sTmpFilePath = sAbsPath + ".tmp"
+
+                sAbsPath = self.absPath()
+                if bDifferent:
                     try:
-                        copyFile(sSrcFilePath, sTmpFilePath)
-                        if os.name == "nt" and osp.exists(sAbsPath):
-                            os.remove(sAbsPath)
-                        os.rename(sTmpFilePath, sAbsPath)
-                    finally:
-                        if osp.exists(sTmpFilePath):
-                            os.remove(sTmpFilePath)
+                        os.rename(sAbsPath, sAbsPath)
+                    except OSError as e:
+                        if e.errno != errno.EACCES:
+                            raise
+                        else:
+                            #print "overwrite the file in place if no access"
+                            logMsg(u"\nCopying '{}'\n   over '{}'".format(sSrcFilePath, sAbsPath))
+                            shutilCopy2(sSrcFilePath, sAbsPath)
+                    else:
+                        sTmpFilePath = sAbsPath + ".tmp"
+                        try:
+                            copyFile(sSrcFilePath, sTmpFilePath)
+                            if os.name == "nt" and osp.exists(sAbsPath):
+                                os.remove(sAbsPath)
+                            os.rename(sTmpFilePath, sAbsPath)
+                        finally:
+                            if osp.exists(sTmpFilePath):
+                                os.remove(sTmpFilePath)
+                else:
+                    os.utime(sAbsPath, (iUtcStamp, iUtcStamp))
 
             except Exception as e:
                 sMsg = "Failed to update head file: '{}'\n\n".format(self.name)
@@ -1728,10 +1822,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             if e.errno == errno.EACCES:
                 raise AssertionError("File is NOT WRITABLE:\n\n    {}".format(toStr(e)))
 
-        if not self.isUpToDate(refresh=refresh):
-            sMsg = """{} seems to have been modified from another site.
-Wait for the next file synchronization and retry publishing.""".format(self)
-            raise AssertionError(sMsg)
+        return self.assertLatestFile(refresh=refresh)
 
     def _beginPublishSgVersion(self, versionFile=None, sgVersionData=None):
 
@@ -2003,8 +2094,6 @@ Wait for the next file synchronization and retry publishing.""".format(self)
 
     def getHeadFile(self, fail=False, dbNode=True):
 
-        #assert self.isVersionFile(), "File is NOT a VERSION !"
-
         sFilename , sExt = osp.splitext(self.name)
 
         parentDir = self.parentDir().parentDir()
@@ -2022,14 +2111,6 @@ Wait for the next file synchronization and retry publishing.""".format(self)
         return headFile
 
     def ensureLocked(self, autoLock=False, refresh=True):
-
-        #print getCaller(), "ensureLocked"
-
-#        sAbsPath = self.absPath()
-#        try:
-#            os.rename(sAbsPath, sAbsPath)
-#        except OSError as e:
-#            raise type(e)(toStr(e) + "\n    '{}'".format(sAbsPath))
 
         sLockOwner = self.getLockOwner(refresh=refresh)
         if not autoLock:
@@ -2064,7 +2145,6 @@ Wait for the next file synchronization and retry publishing.""".format(self)
                 self.setLocked(bLock, owner=sLoggedUser, refresh=False)
                 if refresh:
                     self.refresh()
-
         finally:
             self.__previousLock = "NoLockToRestore"
 
@@ -2237,6 +2317,10 @@ Wait for the next file synchronization and retry publishing.""".format(self)
             parentDir.refresh(children=True)
 
     def showInExplorer(self, **kwargs):
+
+        if not self.exists():
+            return self.parentDir().showInExplorer()
+
         return DrcEntry.showInExplorer(self, isFile=True, **kwargs)
 
     def absToRelPath(self, sAbsPath):

@@ -893,8 +893,9 @@ class DrcFile(DrcEntry):
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
 
         self.publishAsserted = False
-        self.__previousLock = "NoLockToRestore"
         self.shotgunVersion = None
+
+        self._previousLock = "NoLockToRestore"
 
         super(DrcFile, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
 
@@ -1010,7 +1011,11 @@ class DrcFile(DrcEntry):
         if latestFile != self:
             logMsg(u"\nCopying '{}'\n   over '{}'".format(latestFile.absPath(), self.absPath()))
             shutilCopy2(latestFile.absPath(), self.absPath())
-            self.refresh(dbNode=False)
+
+        if self._dbnode.hasField("incomplete_copy"):
+            self._dbnode.setField("incomplete_copy", None)
+
+        self.refresh(dbNode=False)
 
     def assertUpToDate(self, refresh=True):
         return self.assertLatestFile(refresh=refresh, strict=True,
@@ -1080,6 +1085,13 @@ Current file {cmp} than latest version !
 
         if headTime > versTime:
 
+            if headSize <= versSize and self._dbnode.getField("incomplete_copy"):
+                if strict:
+                    sMsg = "Current file update uncompleted: {:.1cM}/{:.1cM}".format(headSize, versSize)
+                    raise AssertionError(sMsg + sFixMsg)
+                else:
+                    return versionFile
+
             sMsg = sBaseMsg.format(hn=sHeadName, ht=sHeadTime,
                                    vn=sVersName, vt=sVersTime,
                                    orig=sOrigMsg, w=len(sVersName),
@@ -1106,7 +1118,7 @@ Current file {cmp} than latest version !
                 else:
                     logMsg(sMsg, warning=True)
 
-                sComment = "head file NEWER than latest version"
+                sComment = "FIX: head file NEWER than latest version"
                 bAutoUnlock = True if not self.getLockOwner(refresh=refresh) else False
 
                 self.publishVersion(self.absPath(), comment=sComment,
@@ -1655,7 +1667,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                                         icon="critical")
                 if sResult == "Abort":
                     self._abortPublish(e, newVersFile, sgVersion)
-                    raise
+                    raise RuntimeWarning(e.message)
                 else:
                     continue
             else:
@@ -1665,6 +1677,14 @@ Continue publishing WITHOUT Shotgun Version ??"
         while True:
             bValuesCopied = False
             try:
+
+                dbnode = self._dbnode
+                try:
+                    if dbnode.hasField("incomplete_copy"):
+                        dbnode.setField("incomplete_copy", None)
+                except Exception as e:
+                    logMsg(e.message, warning=True)
+
                 self.copyValuesFrom(newVersFile)
                 bValuesCopied = True
 
@@ -1706,15 +1726,18 @@ Continue publishing WITHOUT Shotgun Version ??"
                         self.copyValuesFrom(curVersFile)
                         self._abortPublish(e, newVersFile, sgVersion)
                     else:
-                        self._abortPublish(e, None, None)
-                    raise
+                        try:
+                            dbnode.setField("incomplete_copy", "1")
+                        finally:
+                            self._abortPublish(e, None, None)
+                    raise RuntimeWarning(e.message)
                 else:
                     continue
             else:
                 break
 
         self.restoreLockState(autoUnlock=bAutoUnlock, refresh=False)
-        self.refresh()
+        self.refresh(dbNode=False)
 
         if sgVersion:
             if sUploadPath:
@@ -2127,7 +2150,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         logMsg(log='all')
 
         try:
-            sPrevLock = self.__previousLock
+            sPrevLock = self._previousLock
             sLoggedUser = self.library.project.loggedUser().loginName
 
             bRestore = (sPrevLock in ("", sLoggedUser))
@@ -2144,9 +2167,9 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             if bRestore:
                 self.setLocked(bLock, owner=sLoggedUser, refresh=False)
                 if refresh:
-                    self.refresh()
+                    self.refresh(dbNode=False)
         finally:
-            self.__previousLock = "NoLockToRestore"
+            self._previousLock = "NoLockToRestore"
 
     def createFromFile(self, srcFile):
 
@@ -2190,7 +2213,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
     def setLocked(self, bLock, **kwargs):
         logMsg(log='all')
 
-        self.__previousLock = "NoLockToRestore"
+        self._previousLock = "NoLockToRestore"
 
         if not kwargs.get("force", False):
 
@@ -2213,11 +2236,11 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                     return False
 
             #save the lock state so we can restore it later with restoreLockState()
-            self.__previousLock = sLockOwner
+            self._previousLock = sLockOwner
 
         if self._setPrpty('locked', bLock):
             if kwargs.get("refresh", True):
-                self.refresh()
+                self.refresh(dbNode=False)
             return True
 
         return False
@@ -2334,11 +2357,11 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                                                      '"{0}"'.format(self.name),
                                                      "locked by",
                                                      (sLockOwner + " !").upper())
-        confirmDialog(title="FILE LOCKED !"
-                    , message=sMsg
-                    , button=["OK"]
-                    , defaultButton="OK"
-                    , cancelButton="OK"
-                    , dismissString="OK"
-                    , icon=kwargs.pop("icon", "critical"))
+        confirmDialog(title="FILE LOCKED !",
+                      message=sMsg,
+                      button=["OK"],
+                      defaultButton="OK",
+                      cancelButton="OK",
+                      dismissString="OK",
+                      icon=kwargs.pop("icon", "critical"))
         return

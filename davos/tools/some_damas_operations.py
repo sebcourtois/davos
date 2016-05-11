@@ -223,10 +223,12 @@ def logRcFileData(sDbDirPath, sFilePattern, sortBy="", **kwargs):
     sMsg = "- {} '{}'  files".format(count, sFilePattern)
     print "{:<48}| {:<15}".format(sMsg, toDisplayText(MemSize(sizeSum)))
 
-def setFileSyncRules(files, sRuleList, dryRun=True):
+def setFileSyncRules(files, sRuleList, writeRules=True, dryRun=True):
 
     syncData = proj._evalSyncRules(sRuleList)
-    syncData["sync_rules"] = ",".join(sRuleList)
+    if writeRules:
+        syncData["sync_rules"] = ",".join(sRuleList)
+
     prunedData = dict((k, v) for k, v in syncData.iteritems() if v is not None)
 
     items = tuple((f, f.getDbNode(fromDb=False)) for f in files)

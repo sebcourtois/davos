@@ -247,7 +247,7 @@ class DrcEntry(DrcMetaObject):
     def relPath(self):
         return self.library.absToRelPath(self.absPath())
 
-    def envPath(self, envVar="NoEntry"):
+    def envPath(self, envVar=""):
         return self.library.absToEnvPath(self.absPath(), envVar=envVar)
 
     def dbPath(self):

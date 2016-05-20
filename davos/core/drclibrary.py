@@ -174,9 +174,9 @@ class DrcLibrary(DrcDir):
     def relToAbsPath(self, sRelPath):
         return pathJoin(self.absPath(), sRelPath)
 
-    def absToEnvPath(self, sAbsPath, envVar="NoEntry"):
+    def absToEnvPath(self, sAbsPath, envVar=""):
 
-        if envVar == "NoEntry":
+        if not envVar:
             sEnvVars = self.getVar(self.space + "_path_envars", default=None)
             if not sEnvVars:
                 raise RuntimeError("No Env. variables configured for {}", self)

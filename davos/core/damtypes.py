@@ -413,6 +413,20 @@ class DamEntity(object):
 
         return self.project.findSgVersions(self.getSgInfo(), baseName=sBaseName, **kwargs)
 
+    def getDependencyConf(self, sDepType):
+
+        sSection = self.confSection
+        depTypes = self.project.getVar(sSection, "dependency_types", None)
+        if not depTypes:
+            raise EnvironmentError(u"No dependency types configured for '{}'."
+                                   .format(sSection))
+        try:
+            depConfDct = depTypes[sDepType]
+        except KeyError:
+            raise ValueError(u"'{}' has no such dependency type: '{}'. Are valid: {}."
+                             .format(sSection, sDepType, depTypes.keys()))
+
+        return depConfDct
 
     def showShotgunPage(self):
         self.project._shotgundb.showInBrowser(self.getSgInfo())

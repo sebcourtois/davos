@@ -750,22 +750,14 @@ class DamProject(object):
         bDryRun = kwargs.get("dryRun", False)
 
         sSection = damEntity.confSection
-        depTypes = self.getVar(sSection, "dependency_types", None)
-        if not depTypes:
-            raise EnvironmentError(u"No dependency types configured for '{}'."
-                                   .format(sSection))
+        depConfDct = damEntity.getDependencyConf(sDepType)
         try:
-            depDct = depTypes[sDepType]
-        except KeyError:
-            raise ValueError(u"'{}' has no such dependency type: '{}'. Are valid: {}."
-                             .format(sSection, sDepType, depTypes.keys()))
-        try:
-            sRcDirName = depDct["location"]
+            sRcDirName = depConfDct["location"]
         except KeyError:
             raise EnvironmentError(u"Bad '{}' config in '{}'. Missing 'location' key: {} !"
-                                   .format(sDepType, sSection, depDct))
+                                   .format(sDepType, sSection, depConfDct))
 
-        bChecksum = depDct.get("checksum", False)
+        bChecksum = depConfDct.get("checksum", False)
 
         entityDir = damEntity.getResource("public", fail=True)
         pubLib = entityDir.library

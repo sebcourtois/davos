@@ -291,9 +291,11 @@ class DamProject(object):
 
     def getPath(self, sSpace, sSection, pathVar="", tokens=None, default="NoEntry", **kwargs):
 
-        sRcPath = self.getVar(sSection, sSpace + "_path", default=default)
-        if not sRcPath:
-            return sRcPath
+        sRcPath = ""
+        if sSpace:
+            sRcPath = self.getVar(sSection, sSpace + "_path", default=default)
+            if not sRcPath:
+                return sRcPath
 
         if pathVar:
             try:
@@ -495,22 +497,14 @@ class DamProject(object):
 
     def entityFromPath(self, sEntryPath, fail=True, library=None):
 
-        entity = None
-
         try:
             data = self.dataFromPath(sEntryPath, library=library)
+            return self._entityFromPathData(data, fail=fail)
         except:
             if fail:
                 raise
-            return entity
-
-        if 'section' not in data:
-            if  fail:
-                raise KeyError("Could not get entity from path: '{}'"
-                               .format(sEntryPath))
-            return None
-
-        return self._entityFromPathData(data, fail=fail)
+            else:
+                return None
 
     def _entityFromPathData(self, data, fail=True):
 
@@ -611,6 +605,12 @@ class DamProject(object):
             parseRes = pathParse(sRcPath, sPublicPath)
             data.update((k, v) for k, v in parseRes.named.iteritems() if k not in data)
             data["resource"] = sFoundRcName
+
+        sStepDir = data.get("step", "")
+        if sStepDir:
+            sSgStepDct = self.getVar(sSection, "sg_step_map", default={})
+            if sStepDir in sSgStepDct:
+                data['sg_step'] = sSgStepDct[sStepDir]
 
         return data
 
@@ -745,52 +745,23 @@ class DamProject(object):
 
         return res
 
-    def publishDependencies(self, sDepType, damEntity, sDepPathList, sComment, **kwargs):
+    def getDependencyTypes(self, sSection, sRcName=""):
 
-        bDryRun = kwargs.get("dryRun", False)
+        dependDct = self.getVar(sSection, "dependency_types", {})
 
-        sSection = damEntity.confSection
-        depConfDct = damEntity.getDependencyConf(sDepType)
-        try:
-            sRcDirName = depConfDct["location"]
-        except KeyError:
-            raise EnvironmentError(u"Bad '{}' config in '{}'. Missing 'location' key: {} !"
-                                   .format(sDepType, sSection, depConfDct))
+        if sRcName:
+            rcsSettings = self.getVar(sSection, "resources_settings")
+            rcDepDct = rcsSettings[sRcName].get("dependency_types", {})
 
-        bChecksum = depConfDct.get("checksum", False)
+            conflicts = set(dependDct.iterkeys()) & set(rcDepDct.iterkeys())
+            if conflicts:
+                sMsg = ("Dependencies defined twice for '{}' section and '{}' resource: {}"
+                        .format(sSection, sRcName, ", ".join(conflicts)))
+                raise EnvironmentError(sMsg)
 
-        entityDir = damEntity.getResource("public", fail=True)
-        pubLib = entityDir.library
+            dependDct.update(rcDepDct)
 
-        sDepDirPath = damEntity.getPath("public", sRcDirName)
-
-        if bDryRun:
-            depDir = pubLib._weakDir(sDepDirPath)
-        else:
-            if not osp.exists(sDepDirPath):
-                os.makedirs(sDepDirPath)
-            depDir = pubLib.getEntry(sDepDirPath)
-
-        publishItems = list(sDepPathList)[:]
-
-        #sDepLabel = sDepType.rsplit("_", 1)[0]
-        #print u"\nPublishing {} of {} to '{}':".format(sDepLabel + 's', damEntity, depDir.absPath())
-
-        numDep = len(sDepPathList)
-        for i, sDepPath in enumerate(sDepPathList):
-
-            print u"Publishing file {}/{}: '{}'".format(i + 1, numDep, sDepPath)
-
-            pubFile, versionFile = depDir.publishFile(sDepPath, autoLock=True,
-                                                      autoUnlock=True,
-                                                      saveChecksum=bChecksum,
-                                                      comment=sComment,
-                                                      **kwargs)
-            publishItems[i] = (pubFile, versionFile)
-
-        depDir.refresh(children=True)
-
-        return publishItems
+        return dependDct
 
     def iterSgSteps(self, sEntityType=""):
 

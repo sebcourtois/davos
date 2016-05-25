@@ -413,10 +413,10 @@ class DamEntity(object):
 
         return self.project.findSgVersions(self.getSgInfo(), baseName=sBaseName, **kwargs)
 
-    def getDependencyConf(self, sDepType):
+    def getDependencyConf(self, sDepType, sRcName=""):
 
         sSection = self.confSection
-        depTypes = self.project.getVar(sSection, "dependency_types", None)
+        depTypes = self.project.getDependencyTypes(sSection, sRcName)
         if not depTypes:
             raise EnvironmentError(u"No dependency types configured for '{}'."
                                    .format(sSection))
@@ -425,6 +425,24 @@ class DamEntity(object):
         except KeyError:
             raise ValueError(u"'{}' has no such dependency type: '{}'. Are valid: {}."
                              .format(sSection, sDepType, depTypes.keys()))
+        try:
+            sDepDirName = depConfDct["public_loc"]
+        except KeyError:
+            raise EnvironmentError(u"Bad '{}' config in '{}'. Missing 'public_loc' key: {} !"
+                                   .format(sDepType, sSection, depConfDct))
+
+        entityDir = self.getResource("public", fail=True)
+        pubLib = entityDir.library
+
+        sSrcDirPath = depConfDct.get("source_loc", "")
+        if sSrcDirPath:
+            sSpace, sSrcDirName = sSrcDirPath.split("|", 1)
+            sSrcDirPath = self.getPath(sSpace, sSrcDirName)
+
+        sDepDirPath = self.getPath("public", sDepDirName)
+        pubDepDir = pubLib._weakDir(sDepDirPath)
+
+        depConfDct.update(public_loc=pubDepDir, name=sDepType, source_loc=sSrcDirPath)
 
         return depConfDct
 

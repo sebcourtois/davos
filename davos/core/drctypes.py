@@ -912,7 +912,7 @@ class DrcFile(DrcEntry):
     def versionFromName(self):
         return versionFromName(self.name)
 
-    def openIt(self):
+    def openIt(self, prompt=False):
 
         p = self.absPath()
         sExt = osp.splitext(p)[1]
@@ -921,7 +921,7 @@ class DrcFile(DrcEntry):
             if hostApp() != "maya":
                 raise RuntimeError("Can only be opened from Maya.")
 
-            return self.mayaOpen()
+            return self.mayaOpen(prompt=prompt)
 
         else:
             if os.name == "nt":
@@ -967,7 +967,8 @@ class DrcFile(DrcEntry):
 
         privFile = None
         try:
-            editSrcFile = self._assertEditable(refresh=False, newerFix=True, prompt=prompt)
+            editSrcFile = self._assertEditable(refresh=False, newerFix=True,
+                                               prompt=prompt, strict=prompt)
             if editSrcFile == self:
                 editSrcFile = None
 
@@ -1021,7 +1022,8 @@ class DrcFile(DrcEntry):
         return self.assertLatestFile(refresh=refresh, strict=True,
                                      newerFix=False, prompt=False)
 
-    def assertLatestFile(self, refresh=True, newerFix=False, prompt=False, strict=False):
+    def assertLatestFile(self, refresh=True, newerFix=False, prompt=False,
+                         strict=False, returnVersion=False):
 
         sCurSite = self.library.project.getCurrentSite()
 
@@ -1065,7 +1067,7 @@ class DrcFile(DrcEntry):
         # tests if head file is up-to-date and returns it if so
         if headTime == versTime:
             if headSize == versSize:
-                return self
+                return self if not returnVersion else versionFile
             elif strict:
                 sMsg = """
 Current file and latest version NOT the same !
@@ -1125,7 +1127,8 @@ Current file {cmp} than latest version !
                                     assertions=False, skipIfSame=False,
                                     autoLock=True, autoUnlock=bAutoUnlock,
                                     withSgVersion=False)
-                return self
+
+                return self if not returnVersion else versionFile
 
         elif strict:
             sMsg = sBaseMsg.format(hn=sHeadName, ht=sHeadTime,

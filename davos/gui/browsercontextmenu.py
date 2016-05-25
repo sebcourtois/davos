@@ -117,7 +117,7 @@ class BrowserContextMenu(BaseContextMenu):
 
         try:
             drcEntry = itemList[-1]._metaobj
-            drcEntry.openIt()
+            drcEntry.openIt(prompt=True)
         finally:
             proj.mayaLoadReferences = True
 

@@ -116,12 +116,7 @@ class DamProject(object):
 
         self.mayaLoadReferences = True
 
-        try:
-            self._confobj = PyConfParser(getConfigModule(self.name))
-        except ImportError, msg:
-            #if kwargs.pop("warn", True):
-            logMsg(msg , warning=True)
-            return False
+        self.loadConfigModule()
 
         self.__confLibraries = self.getVar("project", "libraries")
 
@@ -136,22 +131,32 @@ class DamProject(object):
 
         #self.reset()
 
-        sMissingPathList = []
-        self._checkTemplatePaths(sMissingPathList)
-        if sMissingPathList:
-            msg = "Missing template paths:\n    " + '\n    '.join(sMissingPathList)
-            logMsg(msg , warning=True)
-            #return False
-
         self.__initShotgun()
         self.__initDamas()
 
         if not self.authenticate(renew=True):
             return False
 
+        if inDevMode():
+            sMissingPathList = []
+            self._checkTemplatePaths(sMissingPathList)
+            if sMissingPathList:
+                msg = "Missing template paths:\n    " + '\n    '.join(sMissingPathList)
+                logMsg(msg , warning=True)
+                #return False
+
         self._db = DrcDb(self)
 
         return True
+
+    def loadConfigModule(self):
+
+        try:
+            self._confobj = PyConfParser(getConfigModule(self.name))
+        except ImportError, msg:
+            #if kwargs.pop("warn", True):
+            logMsg(msg , warning=True)
+            return False
 
     def _instanceExists(self):
         return id(self.__class__._instancesDct.get(self.name)) == id(self)
@@ -169,7 +174,8 @@ class DamProject(object):
         self.__loggedUser = DamUser(self, userData)
 
         sUsrLogin = self.__loggedUser.loginName
-        updEnv("DAVOS_USER", sUsrLogin, conflict="replace", usingFunc=hostSetEnvFunc())
+        self.loadEnviron()
+
         self._authobj.userLogin = sUsrLogin
 
         return True
@@ -249,9 +255,12 @@ class DamProject(object):
         else:
             print sMsg
 
-        sDavosUser = os.environ.get("DAVOS_USER")
-        if sDavosUser:
-            updEnv("DAVOS_USER", sDavosUser, conflict="replace", usingFunc=envFunc)
+        if self.__loggedUser:
+            sUsrLogin = self.__loggedUser.loginName
+            updEnv("DAVOS_USER", sUsrLogin, conflict="replace", usingFunc=envFunc)
+            if inDevMode() and sUsrLogin == "sebastienc":
+                updEnv("ZOMB_TOOL_PATH", r"\\ZOMBIWALK\Z2K_RnD\tool_testing",
+                       conflict="replace")
 
         sConflict = "replace" if force else "keep"
         for sSpace, sLibName in self._iterConfigLibraries():
@@ -261,6 +270,8 @@ class DamProject(object):
             for sVar in sEnvVars:
                 updEnv(sVar, self.getPath(sSpace, sLibName, resEnvs=False),
                        conflict=sConflict, usingFunc=envFunc)
+
+        self.loadConfigModule()
 
         print ''
 

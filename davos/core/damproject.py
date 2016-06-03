@@ -281,7 +281,7 @@ class DamProject(object):
     def getShot(self, sShotName):
         return DamShot(self, name=sShotName)
 
-    def getLibrary(self, sSpace, sLibName):
+    def getLibrary(self, sSpace, sLibName, dbNode=True):
         logMsg(log='all')
 
         self._assertSpaceAndLibName(sSpace, sLibName)
@@ -293,7 +293,7 @@ class DamProject(object):
             sLibPath = self.getPath(sSpace, sLibName)
             if osp.isdir(sLibPath):
                 drcLib = self.__libClass(sLibName, sLibPath, sSpace,
-                                         project=self, dbNode=True)
+                                         project=self, dbNode=dbNode)
             else:
                 logMsg("No such '{}': '{}'.".format(sFullLibName, sLibPath),
                        warning=True)

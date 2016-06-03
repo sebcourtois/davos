@@ -64,6 +64,10 @@ class DrcDb(object):
 
     def findOne(self, sQuery):
 
+#        if hasattr(self._dbconn, "search_one"):
+#            rec = self._dbconn.search_one(sQuery)
+#            return DbNode(self, rec) if rec else None
+
         ids = self._search(sQuery)#self._dbconn.search(sQuery)
         if not ids:
             return None

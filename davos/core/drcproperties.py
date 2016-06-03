@@ -150,7 +150,7 @@ DrcFileProperties = [
     'lazy':True,
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Locked by',
+    'uiDisplay':'Lock',
     'uiCategory':'04_Version',
     }
 ),
@@ -166,7 +166,23 @@ DrcFileProperties = [
     'copyable':True,
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Version',
+    'uiDisplay':'Ver.',
+    'uiCategory':'04_Version',
+    }
+),
+('author',
+    {
+    'type':'db_str',
+    'isMulti':False,
+    'default':'',
+    'accessor':'_dbnode',
+    'reader':'getField(author)',
+    'writer':'setField(author)',
+    'lazy':True,
+    'copyable':True,
+    'uiEditable':Eds.Disabled,
+    'uiVisible':True,
+    'uiDisplay':'',
     'uiCategory':'04_Version',
     }
 ),
@@ -217,22 +233,6 @@ DrcFileProperties = [
     'uiCategory':'04_Version',
     }
 ),
-('author',
-    {
-    'type':'db_str',
-    'isMulti':False,
-    'default':'',
-    'accessor':'_dbnode',
-    'reader':'getField(author)',
-    'writer':'setField(author)',
-    'lazy':True,
-    'copyable':True,
-    'uiEditable':Eds.Disabled,
-    'uiVisible':True,
-    'uiDisplay':'',
-    'uiCategory':'04_Version',
-    }
-),
 ('origin',
     {
     'type':'db_str',
@@ -246,7 +246,7 @@ DrcFileProperties = [
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'Published From',
-    'uiCategory':None,
+    'uiCategory':'04_Version',
     }
 ),
 ('sourceSize',

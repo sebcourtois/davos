@@ -235,7 +235,7 @@ class DrcLibrary(DrcDir):
         if self.space == sSpace:
             return self
 
-        return self.project.getLibrary(sSpace, self.sectionName)
+        return self.project.getLibrary(sSpace, self.sectionName, dbNode=False)
 
     def getVar(self, sVarName, default="NoEntry", **kwargs):
         return self.project.getVar(self.sectionName, sVarName, default=default, **kwargs)

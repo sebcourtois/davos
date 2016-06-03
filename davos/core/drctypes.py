@@ -857,12 +857,12 @@ class DrcDir(DrcEntry):
         sHomoPath = pathReSub("^" + curLib.absPath(), sHomoLibPath, self.absPath())
 
         if weak:
-            return homoLib._weakDir(sHomoPath)
+            return homoLib._weakDir(sHomoPath, dbNode=False)
 
         if not osp.exists(sHomoPath) and create:
             os.makedirs(sHomoPath)
 
-        return homoLib.getEntry(sHomoPath)
+        return homoLib.getEntry(sHomoPath, dbNode=False)
 
     def dbPath(self):
         return addEndSlash(DrcEntry.dbPath(self))

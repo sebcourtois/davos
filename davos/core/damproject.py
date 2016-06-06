@@ -760,8 +760,11 @@ class DamProject(object):
 
         dependDct = self.getVar(sSection, "dependency_types", {})
 
-        if sRcName:
-            rcsSettings = self.getVar(sSection, "resources_settings")
+        if not sRcName:
+            return dependDct
+
+        rcsSettings = self.getVar(sSection, "resources_settings")
+        if sRcName in rcsSettings:
             rcDepDct = rcsSettings[sRcName].get("dependency_types", {})
 
             conflicts = set(dependDct.iterkeys()) & set(rcDepDct.iterkeys())

@@ -300,7 +300,7 @@ class DrcEntry(DrcMetaObject):
 
     def createDbNode(self, data=None, **kwargs):
 
-        assert self.isPublic(), "File is NOT PUBLIC !"
+        assert self.isPublic(), u"File is NOT PUBLIC !"
 
         bCreated = False
         dbnode = None
@@ -316,13 +316,24 @@ class DrcEntry(DrcMetaObject):
 
             if (not sDbPath.endswith("/")) and kwargs.get("syncRules", True):
                 try:
-                    sRuleList, _ = self.inheritedSyncRules()
+                    parentDir = self.parentDir(weak=True)
+                    rulesPerExtDct = parentDir.getParam("per_ext_sync_rules", default={})
+                    _, sExt = osp.splitext(self.name)
+
+                    if sExt in rulesPerExtDct:
+                        sRuleList = rulesPerExtDct[sExt]
+                        newData["sync_rules"] = ",".join(sRuleList)
+                    else:
+                        sRuleList, _ = self.inheritedSyncRules()
+
                     syncData = self._evalSyncRules(sRuleList)
                     newData.update((k, v) for k, v in syncData.iteritems()
-                                        if (k not in newData) or (v is not None))
-                except Exception, err:
-                    sMsg = "<createDbNode> {} could not inherit sync data: ".format(self)
-                    logMsg(sMsg + toStr(err), warning=True)
+                                   if (k not in newData) or (v is not None))
+                except Exception as e:
+                    if self.library.project._inSebMode():
+                        raise
+                    sMsg = u"<createDbNode> {} could not inherit sync rules: {}"
+                    logMsg(sMsg.format(self, toStr(e)), warning=True)
 
             #print "creating DbNode:", data
             dbnode = self.library._db.createNode(newData)
@@ -332,7 +343,6 @@ class DrcEntry(DrcMetaObject):
         else:
             msg = u"{} already exists: '{}' !".format(dbnode, dbnode.file)
             raise RuntimeError(msg)
-
 #            logMsg(u"DbNode already exists: '{}'".format(dbnode.file),
 #                   warning=True)
 
@@ -512,7 +522,7 @@ class DrcEntry(DrcMetaObject):
             if drcEntry:
                 print '    ...inherited from', drcEntry
 
-            sAbsPathIter, dbNodeDct = self.__beginApplySyncData()
+            sAbsPathIter, dbNodeDct = self._beginApplySyncData()
 
         # set sync rules before actually applying sync data on each child nodes
         if self._askedToRefresh(bRefresh):
@@ -575,7 +585,7 @@ class DrcEntry(DrcMetaObject):
 
         print "- created: {} - updated: {} -".format(numCreated, numUpdNodes)
 
-    def __beginApplySyncData(self):
+    def _beginApplySyncData(self, ignoreVersions=True):
 
         sExcludePaths = []
 
@@ -591,6 +601,9 @@ class DrcEntry(DrcMetaObject):
                 sExcludePaths.append(normCase(ruledEntry.absPath()))
 
         def ignorePaths(sDirPath, sNameList):
+
+            if ignoreVersions and osp.basename(normCase(sDirPath)) == "_version":
+                return sNameList[:]
 
             ignoredNames = []
             for sName in sNameList:
@@ -1121,7 +1134,7 @@ Current file {cmp} than latest version !
                     logMsg(sMsg, warning=True)
 
                 sComment = "FIX: head file NEWER than latest version"
-                bAutoUnlock = True if not self.getLockOwner(refresh=refresh) else False
+                bAutoUnlock = True if not self.getLockOwner(refresh=True) else False
 
                 self.publishVersion(self.absPath(), comment=sComment,
                                     assertions=False, skipIfSame=False,

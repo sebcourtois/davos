@@ -1288,6 +1288,14 @@ class DamProject(object):
                 else:
                     yield (sSpace, sLibName)
 
+    def _inSebMode(self):
+
+        if not self._loggedUser:
+            return False
+
+        sUsrLogin = self.__loggedUser.loginName
+        return (inDevMode() and sUsrLogin == "sebastienc")
+
     def __initShotgun(self):
 
         sFullName = self.getVar("project", "shotgun_class", "")

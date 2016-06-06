@@ -54,7 +54,8 @@ def deleteJunkDirDbNodes(dryRun=True):
 
 @setWaitCursor
 @timer
-def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False):
+def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
+                        moreFilters=None, moreFields=None):
 
     syncedPathItems = []
 
@@ -67,12 +68,14 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False):
     bShots = "shot" in sEntityTypes
 
     if bAssets:
-        allSgAstList = proj.listAllSgAssets(includeOmitted=includeOmitted)
+        allSgAstList = proj.listAllSgAssets(includeOmitted=includeOmitted,
+                                            moreFilters=moreFilters, moreFields=moreFields)
 #        allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
         print "Assets:", len(allSgAstList)
 
     if bShots:
-        allSgShotList = proj.listAllSgShots(includeOmitted=includeOmitted)
+        allSgShotList = proj.listAllSgShots(includeOmitted=includeOmitted,
+                                            moreFilters=moreFilters, moreFields=moreFields)
         print "Shots:", len(allSgShotList)
 
     if bAssets:

@@ -1123,7 +1123,8 @@ class DamProject(object):
         if moreFilters:
             filters.extend(moreFilters)
 
-        fields = ["code", "sg_sequence", "sg_status_list"]
+        fields = ["code", "sg_sequence", "sg_status_list",
+                  "sg_cut_in", "sg_cut_out", "sg_cut_duration"]
         if moreFields:
             fields.extend(moreFields)
 

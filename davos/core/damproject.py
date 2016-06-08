@@ -440,18 +440,21 @@ class DamProject(object):
 
     def entryFromPath(self, sEntryPath, space="", library=None, fail=False, **kwargs):
 
+        bWarn = kwargs.pop("warn", True)
+
         if library:
             drcLib = library
         else:
             drcLib = self.libraryFromPath(sEntryPath, space=space)
             if not drcLib:
                 sLibType = space.upper() if space else "KNOWN"
-                msg = "Path NOT from {} library: '{}'".format(sLibType, sEntryPath)
+                sMsg = "Path NOT from {} library: '{}'".format(sLibType, sEntryPath)
 
                 if fail:
-                    raise ValueError(msg)
+                    raise ValueError(sMsg)
                 else:
-                    logMsg(msg, warning=True)
+                    if bWarn:
+                        logMsg(sMsg, warning=True)
                     return None
 
         try:
@@ -460,7 +463,8 @@ class DamProject(object):
             if fail:
                 raise
             else:
-                logMsg(toStr(e), warning=True)
+                if bWarn:
+                    logMsg(toStr(e), warning=True)
                 return None
 
     def entryFromDbNode(self, dbnode, library=None, **kwargs):
@@ -521,6 +525,13 @@ class DamProject(object):
 
         entity = None
 
+        if "section" not in data:
+            if fail:
+                raise ValueError("Path does NOT match any entity: '{}'"
+                                 .format(data["abs_path"]))
+            else:
+                return None
+
         sSection = data['section']
         if fail:
             sEntityCls = self.getVar(sSection, "entity_class")
@@ -537,31 +548,31 @@ class DamProject(object):
 
         return entity
 
-    def dataFromPath(self, entryObjOrPath, library=None):
+    def dataFromPath(self, entryObjOrPath, library=None, warn=True):
 
         if isinstance(entryObjOrPath, DrcEntry):
             drcEntry = entryObjOrPath
             library = drcEntry.library
         else:
             drcEntry = self.entryFromPath(entryObjOrPath, library=library,
-                                          dbNode=False, weak=True)
+                                          dbNode=False, weak=True, warn=warn)
             if not drcEntry:
-                print "no entry found"
-                return {}
+                #print "no entry found"
+                return {"abs_path":entryObjOrPath}
             elif not library:
                 library = drcEntry.library
 
-        data = {}
+        sAbsPath = drcEntry.absPath()
+        data = {"abs_path":sAbsPath}
         sFoundRcName = ""
         if drcEntry == library:
             sSection = library.sectionName
             sSpace = library.space
         else:
-            sEntryPath = drcEntry.absPath()
-            sSpace, sSection = self.sectionFromPath(sEntryPath, library=library)
+            sSpace, sSection = self.sectionFromPath(sAbsPath, library=library)
             if not sSection:
-                print "no section found"
-                return {}
+                #print "no section found"
+                return data
 
             pubEntry = drcEntry
             if not drcEntry.isPublic():
@@ -602,8 +613,8 @@ class DamProject(object):
                         break
 
             if not parseRes:
-                print "no parsing results"
-                return {}
+                #print "no parsing results"
+                return data
 
             data.update(parseRes.named)
 

@@ -54,7 +54,7 @@ class DamEntity(object):
         for sAttr, value in nameParts.named.iteritems():
             setattr(self, sAttr, value)
 
-    def getRcFile(self, sSpace, sRcName, default="NoEntry", **kwargs):
+    def getRcFile(self, sSpace, sRcName, **kwargs):
 
         bWeak = kwargs.pop("weak", False)
         bFail = kwargs.pop("fail", False)
@@ -63,17 +63,17 @@ class DamEntity(object):
             try:
                 sRcPath = self.getPath(sSpace, pathVar=sRcName)
             except AttributeError:
-                if default == "NoEntry":
+                if bFail:
                     sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
                     raise RuntimeError(sMsg)
-                return default
+                return None
             drcFile = self.getLibrary(sSpace)._weakFile(sRcPath, **kwargs)
         else:
-            drcFile = self.getResource(sSpace, sRcName, default, isFile=True, fail=bFail, **kwargs)
+            drcFile = self.getResource(sSpace, sRcName, isFile=True, fail=bFail, **kwargs)
 
         return drcFile
 
-    def getResource(self, sSpace, sRcName="entity_dir", default="NoEntry", **kwargs):
+    def getResource(self, sSpace, sRcName="entity_dir", **kwargs):
 
         bFail = kwargs.pop("fail", False)
         bFile = kwargs.pop("isFile", False)
@@ -81,10 +81,10 @@ class DamEntity(object):
         try:
             sRcPath = self.getPath(sSpace, pathVar=sRcName)
         except AttributeError:
-            if default == "NoEntry":
+            if bFail:
                 sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
                 raise RuntimeError(sMsg)
-            return default
+            return None
 
         proj = self.project
         library = self.getLibrary(sSpace)

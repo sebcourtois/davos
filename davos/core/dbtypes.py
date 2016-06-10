@@ -64,9 +64,9 @@ class DrcDb(object):
 
     def findOne(self, sQuery):
 
-#        if hasattr(self._dbconn, "search_one"):
-#            rec = self._dbconn.search_one(sQuery)
-#            return DbNode(self, rec) if rec else None
+        if os.getenv("DAMAS_DEV_PORT", "8443") == "8444":
+            rec = self._dbconn.search_one(sQuery)
+            return DbNode(self, rec) if rec else None
 
         ids = self._search(sQuery)#self._dbconn.search(sQuery)
         if not ids:
@@ -165,8 +165,10 @@ class DrcDb(object):
 
     def _read(self, ids):
 
+        maxRead = 50000 if os.getenv("DAMAS_DEV_PORT", "8443") == "8444" else 3260
+
         numIds = len(ids)
-        if numIds > 3260:#TODO: remove when ids limit fixed in Damas
+        if numIds > maxRead:#TODO: remove when ids limit fixed in Damas
             #print numIds
             recs = []
             dbconn = self._dbconn

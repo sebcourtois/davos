@@ -431,7 +431,7 @@ class DamEntity(object):
             raise EnvironmentError(u"Bad '{}' config in '{}'. Missing 'public_loc' key: {} !"
                                    .format(sDepType, sSection, depConfDct))
 
-        entityDir = self.getResource("public", fail=True, dbNode=False)
+        entityDir = self.getResource("public", "entity_dir", fail=True, dbNode=False)
         pubLib = entityDir.library
 
         sSrcDirPath = depConfDct.get("source_loc", "")

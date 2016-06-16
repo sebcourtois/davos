@@ -170,22 +170,6 @@ DrcFileProperties = [
     'uiCategory':'04_Version',
     }
 ),
-('author',
-    {
-    'type':'db_str',
-    'isMulti':False,
-    'default':'',
-    'accessor':'_dbnode',
-    'reader':'getField(author)',
-    'writer':'setField(author)',
-    'lazy':True,
-    'copyable':True,
-    'uiEditable':Eds.Disabled,
-    'uiVisible':True,
-    'uiDisplay':'',
-    'uiCategory':'04_Version',
-    }
-),
 ('dbMtime',
     {
     'type':'db_time',
@@ -199,6 +183,22 @@ DrcFileProperties = [
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'Published On',
+    'uiCategory':'04_Version',
+    }
+),
+('author',
+    {
+    'type':'db_str',
+    'isMulti':False,
+    'default':'',
+    'accessor':'_dbnode',
+    'reader':'getField(author)',
+    'writer':'setField(author)',
+    'lazy':True,
+    'copyable':True,
+    'uiEditable':Eds.Disabled,
+    'uiVisible':True,
+    'uiDisplay':'',
     'uiCategory':'04_Version',
     }
 ),

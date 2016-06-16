@@ -6,7 +6,6 @@ from pytd.util.sysutils import inDevMode, timer, toStr, argToTuple
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.logutils import logMsg
 from pytd.gui.itemviews.utils import toDisplayText
-
 from pytd.util.utiltypes import MemSize
 
 try:
@@ -281,3 +280,23 @@ def setOriginsFromSourceFile(dryRun=True):
 
         if not dryRun:
             proj._db._update(ids, {"origin":sSite})
+
+
+def benchmark():
+    @timer
+    def test(sQuery):
+        ids = proj._damasdb.search(sQuery)
+        print "read(search('{}')) - {} ids".format(sQuery, len(ids))
+        data = proj._db._read(ids)
+        print "got {} nodes".format(len(data))
+
+    sQueryList = ["file:/^/zomb/asset/vhl/.+\.mb$/",
+                  "file:/^/zomb/asset/vhl/.+\.ma$/",
+                  "file:/^/zomb/asset/.+\.mb$/",
+                  "file:/^/zomb/asset/.+\.ma$/",
+                  ]
+
+    for sQuery in sQueryList:
+        test(sQuery)
+
+

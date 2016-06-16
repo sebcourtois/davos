@@ -1,11 +1,11 @@
 
 import re
 import os
+from fnmatch import fnmatch
 
 from pytd.gui.dialogs import promptDialog
 from pytd.util.logutils import logMsg
-from pytd.util.sysutils import importModule
-from fnmatch import fnmatch
+from pytd.util.sysutils import importModule, inDevMode
 from pytd.util.fsutils import pathSplitDirs
 from pytd.util.strutils import padded
 
@@ -91,4 +91,6 @@ def projectNameFromPath(p):
 def splitStep(sTaskName):
     return sTaskName.rsplit("|", 1) if ("|" in sTaskName) else ("", sTaskName)
 
+def damasServerPort():
+    return os.getenv("DAMAS_DEV_PORT", "8443") if inDevMode() else "8443"
 

@@ -362,6 +362,9 @@ class DbStrProperty(DbBaseProperty):
         else:
             value = toUnicode(value)
 
+        if value:
+            value = value.replace(u"%", u"percent")
+
         return value
 
 class DbIntProperty(DbBaseProperty):

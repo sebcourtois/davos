@@ -185,22 +185,22 @@ class DrcEntry(DrcMetaObject):
     def isPrivate(self):
         return self.library.space == "private"
 
-    def getChild(self, sChildName):
-        return self.library.getEntry(pathJoin(self.absPath(), sChildName))
+    def getChild(self, sChildName, **kwargs):
+        return self.library.getEntry(pathJoin(self.absPath(), sChildName), **kwargs)
 
-    def getChildFile(self, sFilename, weak=False):
+    def getChildFile(self, sFilename, weak=False, **kwargs):
         sAbsPath = pathJoin(self.absPath(), sFilename)
         if weak:
-            return self.library._weakFile(sAbsPath)
+            return self.library._weakFile(sAbsPath, **kwargs)
         else:
-            return self.library.getEntry(sAbsPath)
+            return self.library.getEntry(sAbsPath, **kwargs)
 
-    def getChildDir(self, sDirName, weak=False):
+    def getChildDir(self, sDirName, weak=False, **kwargs):
         sAbsPath = pathJoin(self.absPath(), sDirName)
         if weak:
-            return self.library._weakDir(sAbsPath)
+            return self.library._weakDir(sAbsPath, **kwargs)
         else:
-            return self.library.getEntry(sAbsPath)
+            return self.library.getEntry(sAbsPath, **kwargs)
 
     def listChildren(self, *nameFilters, **kwargs):
         return tuple(self.iterChildren(*nameFilters, **kwargs))

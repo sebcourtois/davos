@@ -5,7 +5,8 @@ from datetime import datetime
 
 from pytd.util.logutils import logMsg#, forceLog
 from pytd.util.sysutils import chunkate, toStr
-#from pytd.util.sysutils import toStr
+
+from .utils import damasServerPort
 
 
 class DummyDbCon(object):
@@ -64,7 +65,7 @@ class DrcDb(object):
 
     def findOne(self, sQuery):
 
-        if os.getenv("DAMAS_DEV_PORT", "8443") == "8444":
+        if damasServerPort() == "8444":
             rec = self._dbconn.search_one(sQuery)
             return DbNode(self, rec) if rec else None
 
@@ -103,6 +104,7 @@ class DrcDb(object):
         logMsg(sQuery, log='all')
 
         ids = self._search(sQuery)
+        #print len(ids)
         if not ids:
             return None
 
@@ -165,15 +167,17 @@ class DrcDb(object):
 
     def _read(self, ids):
 
-        maxRead = 50000 if os.getenv("DAMAS_DEV_PORT", "8443") == "8444" else 3260
+        maxRead = 3260
+        if damasServerPort() == "8444":
+            maxRead *= 10
 
         numIds = len(ids)
         if numIds > maxRead:#TODO: remove when ids limit fixed in Damas
             #print numIds
             recs = []
             dbconn = self._dbconn
-            for chunkIt in chunkate(ids, 3260):
-                subIds = tuple(chunkIt)
+            for chunkIter in chunkate(ids, maxRead):
+                subIds = tuple(chunkIter)
                 #print len(subIds)
                 recs.extend(dbconn.read(subIds))
         else:
@@ -259,8 +263,8 @@ class DbNode(object):
         else:
             recs = self._dbconn.update(self.id_, {sField:value})
             if not recs:
-                #raise DbUpdateError("Failed to update {}".format(self))
-                return False
+                raise DbUpdateError("Failed to update {}".format(self))
+                #return False
 
             self.loadData(recs[0])
 
@@ -282,8 +286,8 @@ class DbNode(object):
 
         recs = self._dbconn.update(self.id_, data)
         if not recs:
-#            raise DbUpdateError("Failed to update {}".format(self))
-            return False
+            raise DbUpdateError("Failed to update {}".format(self))
+            #return False
 
         self.loadData(recs[0])
 

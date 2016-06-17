@@ -1045,7 +1045,7 @@ class DrcFile(DrcEntry):
 
         curVers = self.currentVersion
         if not curVers:
-            return self
+            return self if not returnVersion else None
 
         sLatestOrig = self.origin
         bSameOrig = (sCurSite == sLatestOrig)

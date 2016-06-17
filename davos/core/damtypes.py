@@ -330,11 +330,13 @@ class DamEntity(object):
         else:
             return tuple(sgStepIter)
 
-    def getSgTask(self, sTaskName, sStepName="", fail=False):
+    def getSgTask(self, sTaskName, sStepName="", fail=False, sgEntity=None):
 
         shotgundb = self.project._shotgundb
 
-        sgEntity = self.getSgInfo()
+        if not sgEntity:
+            sgEntity = self.getSgInfo()
+            
         sgTaskInfo = shotgundb._getTask(sgEntity, sTaskName, sStepName)
         if (not sgTaskInfo) and fail:
             sgTasks = shotgundb.getTasks(sgEntity)

@@ -111,7 +111,7 @@ def listMissingPathItems(rootDirList, update=False):
         drcLib = drcDir.library
         bAsset = (drcLib.name == "asset")
         bShot = (drcLib.name == "shot")
-        pathData = proj.dataFromPath(drcDir)
+        pathData = proj.contextFromPath(drcDir)
 #        print pathData
 
         sEntityName = pathData.get("name")

@@ -279,7 +279,7 @@ class DrcEntry(DrcMetaObject):
 
     def sectionAndNameFromConfig(self, fail=False):
 
-        data = self.dataFromPath()
+        data = self.contextFromPath()
         sSection = data.get("section")
         sRcName = data.get("resource")
 
@@ -290,8 +290,8 @@ class DrcEntry(DrcMetaObject):
 
         return sSection, sRcName
 
-    def dataFromPath(self):
-        return self.library.project.dataFromPath(self)
+    def contextFromPath(self):
+        return self.library.project.contextFromPath(self)
 
     ''
     #=======================================================================
@@ -2318,7 +2318,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         proj = self.library.project
 
-        data = self.dataFromPath()
+        data = self.contextFromPath()
         sSection = data.get("section")
         sRcName = data.get("resource")
 
@@ -2327,7 +2327,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         for sProducer, outcomes in proj.iterConfigOutcomes(sSection):
             if sRcName in outcomes:
-                damEntity = proj._entityFromPathData(data)
+                damEntity = proj._entityFromContext(data)
                 return sProducer, damEntity.getPath("public", sProducer)
 
         return "", ""

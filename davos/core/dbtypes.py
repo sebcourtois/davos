@@ -189,12 +189,16 @@ class DrcDb(object):
 
     def _update(self, ids, data):
 
+        maxRead = 500
+        if damasServerPort() == "8444":
+            maxRead = 3000
+
         numIds = len(ids)
-        if numIds > 500:#TODO: remove when ids limit fixed in Damas
+        if numIds > maxRead:#TODO: remove when ids limit fixed in Damas
             #print numIds
             recs = []
             dbconn = self._dbconn
-            for chunkIt in chunkate(ids, 500):
+            for chunkIt in chunkate(ids, maxRead):
                 subIds = tuple(chunkIt)
                 print "updating", len(subIds), "dbnodes"
                 recs.extend(dbconn.update(subIds, data))

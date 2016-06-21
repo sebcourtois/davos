@@ -419,10 +419,10 @@ class DamProject(object):
             if drcEntry.parentDir().freeToPublish():
                 return True
 
-        data = self.dataFromPath(p)
+        ctxData = self.contextFromPath(p)
 
-        sSection = data.get("section")
-        sRcName = data.get("resource")
+        sSection = ctxData.get("section")
+        sRcName = ctxData.get("resource")
 
         if not sRcName:
             if assertion:
@@ -510,29 +510,38 @@ class DamProject(object):
 
         return None
 
-    def entityFromPath(self, sEntryPath, fail=True, library=None):
-
+    def entityFromPath(self, sRcPath, fail=False, library=None):
         try:
-            data = self.dataFromPath(sEntryPath, library=library)
-            return self._entityFromPathData(data, fail=fail)
+            ctxData = self.contextFromPath(sRcPath, library=library)
+            return self._entityFromContext(ctxData, fail=fail)
         except:
             if fail:
                 raise
             else:
                 return None
 
-    def _entityFromPathData(self, data, fail=True):
+    def _entityFromContext(self, ctxData, fail=True):
 
-        entity = None
+        err = ValueError("Path does NOT match any entity: '{}'"
+                         .format(ctxData["abs_path"]))
 
-        if "section" not in data:
+        if "dam_entity" in ctxData:
+            entity = ctxData["dam_entity"]
+            if entity:
+                return entity
             if fail:
-                raise ValueError("Path does NOT match any entity: '{}'"
-                                 .format(data["abs_path"]))
+                raise err
             else:
                 return None
 
-        sSection = data['section']
+        entity = None
+        if "section" not in ctxData:
+            if fail:
+                raise err
+            else:
+                return None
+
+        sSection = ctxData['section']
         if fail:
             sEntityCls = self.getVar(sSection, "entity_class")
         else:
@@ -541,14 +550,14 @@ class DamProject(object):
         if sEntityCls:
             cls = importClass(sEntityCls, globals(), locals())
             try:
-                entity = cls(self, **data)
+                entity = cls(self, **ctxData)
             except:
                 if fail:
                     raise
 
         return entity
 
-    def dataFromPath(self, entryObjOrPath, library=None, warn=True):
+    def contextFromPath(self, entryObjOrPath, library=None, warn=True):
 
         if isinstance(entryObjOrPath, DrcEntry):
             drcEntry = entryObjOrPath
@@ -558,13 +567,14 @@ class DamProject(object):
                                           dbNode=False, weak=True, warn=warn)
             if not drcEntry:
                 #print "no entry found"
-                return {"abs_path":entryObjOrPath}
+                return {"abs_path":entryObjOrPath, "rc_entry":None}
             elif not library:
                 library = drcEntry.library
 
         sAbsPath = drcEntry.absPath()
-        data = {"abs_path":sAbsPath}
+        ctxData = {"abs_path":sAbsPath, "rc_entry":drcEntry}
         sFoundRcName = ""
+        bExactRc = False
         if drcEntry == library:
             sSection = library.sectionName
             sSpace = library.space
@@ -572,21 +582,28 @@ class DamProject(object):
             sSpace, sSection = self.sectionFromPath(sAbsPath, library=library)
             if not sSection:
                 #print "no section found"
-                return data
+                return ctxData
 
-            pubEntry = drcEntry
+            bIsFile = isinstance(drcEntry, DrcFile)
             if not drcEntry.isPublic():
-                pubEntry = drcEntry.getPublicFile(fail=True, weak=True, dbNode=False)
+                if bIsFile:
+                    pubEntry = drcEntry.getPublicFile(fail=True, weak=True, dbNode=False)
+                else:
+                    pubEntry = drcEntry.getHomonym("public", weak=True)
+            else:
+                pubEntry = drcEntry
 
-            if isinstance(pubEntry, DrcFile) and pubEntry.isVersionFile():
-                data["version"] = pubEntry.versionFromName()
+            pubLib = pubEntry.library
+
+            if bIsFile and pubEntry.isVersionFile():
+                ctxData["version"] = pubEntry.versionFromName()
                 pubEntry = pubEntry.getHeadFile(fail=True, dbNode=False)
 
             sPublicPath = pubEntry.absPath()
             sPubPathDirs = pathSplitDirs(sPublicPath)
             numPubDirs = len(sPubPathDirs)
 
-            def getNumDirs(sRcPath):
+            def sortValue(sRcPath):
                 n = len(pathSplitDirs(sRcPath))
                 if n == numPubDirs:
                     return sys.maxint
@@ -594,47 +611,63 @@ class DamProject(object):
                     return n
 
             sRcPathList = sorted(self.iterRcPaths("public", sSection, resVars=True),
-                                 key=lambda x: getNumDirs(x[1]),
-                                 reverse=True)
+                                 key=lambda x: sortValue(x[1]), reverse=True)
 
             sSectionPath = self.getPath("public", sSection, default="", resVars=False)
             if sSectionPath:
                 sRcPathList.append(("", sSectionPath))
 
             parseRes = None
-            #print sPublicPath
-            for sRcName, sRcPath in sRcPathList:
-                #print "    " + sRcPath
-                parseRes = pathParse(sRcPath, sPublicPath)
-                if parseRes and parseRes.named:
-                    if numPubDirs == len(pathSplitDirs(sRcPath)):
+            sCurPubPath = sPublicPath
+            numCurPubDirs = numPubDirs
+            while (not sFoundRcName) and normCase(sCurPubPath) != normCase(pubLib.absPath()):
+
+                for sRcName, sRcPath in sRcPathList:
+                    numRcDirs = len(pathSplitDirs(sRcPath))
+                    if numRcDirs != numCurPubDirs:
+                        continue
+
+                    parseRes = pathParse(sRcPath, sCurPubPath)
+                    #print "\n", sRcPath, sCurPubPath, parseRes, sRcName
+                    if parseRes and parseRes.named:
+
                         sFoundRcName = sRcName
-                        #print sRcName
+                        if numRcDirs == numPubDirs:
+                            bExactRc = True
+                            #print sRcName
                         break
+
+                sCurPubPath = osp.dirname(sCurPubPath)
+                numCurPubDirs = len(pathSplitDirs(sCurPubPath))
 
             if not parseRes:
                 #print "no parsing results"
-                return data
+                return ctxData
 
-            data.update(parseRes.named)
+            ctxData.update(parseRes.named)
 
-        data["section"] = sSection
-        data["space"] = sSpace
-        data["library"] = library
+        ctxData["section"] = sSection
+        ctxData["space"] = sSpace
+        ctxData["library"] = library
 
         if sFoundRcName:
-            sRcPath = self.getPath("public", sSection, sFoundRcName, resVars=False)
-            parseRes = pathParse(sRcPath, sPublicPath)
-            data.update((k, v) for k, v in parseRes.named.iteritems() if k not in data)
-            data["resource"] = sFoundRcName
+            sRawRcPath = self.getPath("public", sSection, sFoundRcName, resVars=False)
+            parseRes = pathParse(sRawRcPath, sPublicPath)
+            ctxData.update((k, v) for k, v in parseRes.named.iteritems()
+                                    if k not in ctxData)
+            if bExactRc:
+                ctxData["resource"] = sFoundRcName
 
-        sStepDir = data.get("step", "")
+        sStepDir = ctxData.get("step", "")
         if sStepDir:
             sSgStepDct = self.getVar(sSection, "sg_step_map", default={})
             if sStepDir in sSgStepDct:
-                data['sg_step'] = sSgStepDct[sStepDir]
+                ctxData['sg_step'] = sSgStepDct[sStepDir]
 
-        return data
+        damEntity = self._entityFromContext(ctxData)
+        ctxData["dam_entity"] = damEntity
+
+        return ctxData
 
     def sectionFromPath(self, sEntryPath, library=None):
 
@@ -823,9 +856,9 @@ class DamProject(object):
 
         headFile = headFileSet.pop()
 
-        data = headFile.dataFromPath()
-        sSection = data.get("section")
-        sRcName = data.get("resource")
+        ctxData = headFile.contextFromPath()
+        sSection = ctxData.get("section")
+        sRcName = ctxData.get("resource")
         if not sRcName:
             raise AssertionError("No such configured resource: {}".format(headFile))
 

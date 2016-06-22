@@ -6,7 +6,7 @@ from datetime import datetime
 from pytd.util.logutils import logMsg#, forceLog
 from pytd.util.sysutils import chunkate, toStr
 
-from .utils import damasServerPort
+#from .utils import damasServerPort
 
 
 class DummyDbCon(object):
@@ -65,22 +65,8 @@ class DrcDb(object):
 
     def findOne(self, sQuery):
 
-        if damasServerPort() == "8444":
-            rec = self._dbconn.search_one(sQuery)
-            return DbNode(self, rec) if rec else None
-
-        ids = self._search(sQuery)#self._dbconn.search(sQuery)
-        if not ids:
-            return None
-
-        if len(ids) > 1:
-            for n in self.nodeForIds(ids):
-                n.logData()
-            raise ValueError("Several nodes found for '{}'.".format(sQuery))
-        else:
-            nodeId = ids[0]
-            recs = self._read(nodeId)
-            return DbNode(self, recs[0])
+        rec = self._dbconn.search_one(sQuery)
+        return DbNode(self, rec) if rec else None
 
     def findNodes(self, sQuery, **kwargs):
         logMsg(sQuery, log='all')
@@ -167,9 +153,7 @@ class DrcDb(object):
 
     def _read(self, ids):
 
-        maxRead = 3260
-        if damasServerPort() == "8444":
-            maxRead *= 10
+        maxRead = 30000
 
         numIds = len(ids)
         if numIds > maxRead:#TODO: remove when ids limit fixed in Damas
@@ -189,9 +173,7 @@ class DrcDb(object):
 
     def _update(self, ids, data):
 
-        maxRead = 500
-        if damasServerPort() == "8444":
-            maxRead = 3000
+        maxRead = 3200
 
         numIds = len(ids)
         if numIds > maxRead:#TODO: remove when ids limit fixed in Damas

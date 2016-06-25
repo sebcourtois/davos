@@ -731,6 +731,8 @@ class DamProject(object):
 
     def publishEditedVersion(self, sSrcFilePath, **kwargs):
 
+        bReturnDict = kwargs.pop("returnDict", False)
+
         res = self.assertEditedVersion(sSrcFilePath)
         mainPubFile = res["public_file"]
         mainPrivFile = res["private_file"]
@@ -764,7 +766,7 @@ class DamProject(object):
                 pubFile.assertEditedVersion(privFile, version=iNxtVers, outcomes=False)
                 pubFile.ensureLocked(autoLock=True)
 
-            _, sgVersion = mainPubFile.publishEditedFile(mainPrivFile, checkLock=False,
+            mainVersFile, sgVersion = mainPubFile.publishEditedFile(mainPrivFile, checkLock=False,
                                                          **kwargs)
         except:
             for pubFile in pubOutcomeList:
@@ -776,10 +778,10 @@ class DamProject(object):
 
         for pubFile, privFile in outcomePairs:
 
-            versionFile, _ = pubFile.publishEditedFile(privFile, comment=mainPubFile.comment,
-                                                      version=iNxtVers, checkLock=False)
+            outcomeVersFile, _ = pubFile.publishEditedFile(privFile, comment=mainPubFile.comment,
+                                                           version=iNxtVers, checkLock=False)
             if pathToMovieFile and (pathToMovieFile == privFile):
-                pathToMovieFile = versionFile
+                pathToMovieFile = outcomeVersFile
 
         if sgVersion:
             if pathToMovieFile:
@@ -788,7 +790,17 @@ class DamProject(object):
             if uploadMovieFile:
                 self.uploadSgVersion(sgVersion, uploadMovieFile.absPath(), apart=True)
 
-        return mainPrivFile, privOutcomeDct
+        if not bReturnDict:
+            return mainPrivFile, privOutcomeDct
+        else:
+            return {"private_file":mainPrivFile,
+                    "private_outcome_files":privOutcomeDct,
+                    "public_file":mainPubFile,
+                    "public_outcome_files":pubOutcomeList,
+                    "version_file":mainVersFile,
+                    "sg_version":sgVersion,
+                    }
+
 
     def assertEditedVersion(self, sSrcFilePath, **kwargs):
 
@@ -867,7 +879,7 @@ class DamProject(object):
             raise RuntimeError("Public file not configured to have shotgun versions: {} !"
                                .format(headFile))
 
-        damEntity = headFile.getEntity(fail=True)
+        damEntity = headFile.getEntity(fail=True, ctxData=ctxData)
         sgVersions = damEntity.findSgVersions(resourceName=sRcName)
         sgVersNames = tuple(d["code"] for d in sgVersions)
 
@@ -980,17 +992,14 @@ class DamProject(object):
             if drcFile.isVersionFile():
                 continue
 
-            if drcFile.isUpToDate(refresh=False):
-                versFile = drcFile.getVersionFile(-1, dbNode=False)
-                if versFile:
-                    versFileList[i] = versFile
-                else:
-                    sMsg = "No version file found for '{}'".format(drcFile.absPath())
-                    logMsg(sMsg, warning=True)
-                #print drcFile.name, versFile.name if versFile else ""
-            else:
-                sMsg = "File is out of sync."
-                logMsg(sMsg, warning=True)
+            try:
+                versFile = drcFile.assertLatestFile(refresh=False, returnVersion=True)
+            except AssertionError as e:
+                logMsg(e.message, warning=True)
+                continue
+
+            if versFile:
+                versFileList[i] = versFile
 
         self.dbNodesForResources(versFileList)
 

@@ -150,7 +150,7 @@ DrcFileProperties = [
     'lazy':True,
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Lock',
+    'uiDisplay':'Locked',
     'uiCategory':'04_Version',
     }
 ),

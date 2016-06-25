@@ -256,11 +256,15 @@ class DrcEntry(DrcMetaObject):
     def imagePath(self):
         return ''
 
-    def getEntity(self, fail=False):
+    def getEntity(self, fail=False, ctxData=None):
 
-        p = self.absPath()
-        library = self.library
-        damEntity = library.project.entityFromPath(p, fail=fail, library=library)
+        if ctxData and ("dam_entity" in ctxData):
+            damEntity = ctxData["dam_entity"]
+        else:
+            p = self.absPath()
+            library = self.library
+            damEntity = library.project.entityFromPath(p, fail=fail, library=library)
+
         if (not damEntity) and fail:
             raise RuntimeError("Could not get an ENTITY from '{}'.".format(p))
 
@@ -1043,28 +1047,28 @@ class DrcFile(DrcEntry):
         if self._askedToRefresh(refresh):
             self.refresh(simple=True)
 
-        curVers = self.currentVersion
-        if not curVers:
+        iCurVers = self.currentVersion
+        if not iCurVers:
             return self if not returnVersion else None
 
         sLatestOrig = self.origin
         bSameOrig = (sCurSite == sLatestOrig)
         sOrigMsg = "(from '{}')".format(sLatestOrig) if (sLatestOrig and (not bSameOrig)) else ""
 
-        versionFile = self.getVersionFile(curVers, weak=True, dbNode=False)
+        versionFile = self.getVersionFile(iCurVers, weak=True, dbNode=False)
         sHeadName = self.name
         sVersName = versionFile.name
 
         if not versionFile.exists():
             if sLatestOrig:
                 if not bSameOrig:
-                    raise AssertionError("'{}' not yet received from '{}'."
-                                         .format(sVersName, sLatestOrig))
+                    raise AssertionError("Version NOT received from '{}' yet: '{}'."
+                                         .format(sLatestOrig, sVersName))
                 else:
                     raise AssertionError("Latest version missing: '{}' !"
                                          .format(sVersName))
             else:
-                raise AssertionError("'{}' not yet received or missing."
+                raise AssertionError("Version NOT yet received or missing: '{}'."
                                      .format(sVersName))
 
         headTime = self.fsMtime

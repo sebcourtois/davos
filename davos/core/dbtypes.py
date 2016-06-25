@@ -336,12 +336,12 @@ class DbNode(object):
             if bFilter and (k not in fields):
                 continue
 
-            sValType = type(v)
+            sValType = type(v).__name__
 
             if k == "time":
                 v = datetime.fromtimestamp(int(v) / 1000).strftime(u"%Y-%m-%d %H:%M")
 
-            s += u"\n{}: {} | {}".format(k, v, sValType)
+            s += u"\n<{}> {}: {}".format(sValType, k, v)
         return (s + u'\n}')
 
     def __getattr__(self, name):

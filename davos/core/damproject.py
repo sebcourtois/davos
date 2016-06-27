@@ -534,13 +534,13 @@ class DamProject(object):
             else:
                 return None
 
-        entity = None
         if "section" not in ctxData:
             if fail:
                 raise err
             else:
                 return None
 
+        entity = None
         sSection = ctxData['section']
         if fail:
             sEntityCls = self.getVar(sSection, "entity_class")
@@ -664,8 +664,9 @@ class DamProject(object):
             if sStepDir in sSgStepDct:
                 ctxData['sg_step'] = sSgStepDct[sStepDir]
 
-        damEntity = self._entityFromContext(ctxData)
-        ctxData["dam_entity"] = damEntity
+        if "name" in ctxData:
+            damEntity = self._entityFromContext(ctxData, fail=False)
+            ctxData["dam_entity"] = damEntity
 
         return ctxData
 

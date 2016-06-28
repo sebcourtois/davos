@@ -90,6 +90,7 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
         print seqDir, "loadChildDbNodes"
         seqDir.loadChildDbNodes(recursive=True, noVersions=True)
 
+    rcRuleItems = []
     for damEntity, sAbsPath, sSyncRuleList in reversed(syncedPathItems):
 
         drcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
@@ -103,8 +104,11 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
             sTime = toDisplayText(dbNode.getField("time"))
 
         print sAbsPath, sSyncRuleList, sTime
-        if not dryRun:
-            drcEntry.setSyncRules(sSyncRuleList)
+        rcRuleItems.append((drcEntry, sSyncRuleList))
+#        if not dryRun:
+#            drcEntry.setSyncRules(sSyncRuleList)
+
+    return rcRuleItems
 
 def iterSyncedResource(proj, sEntityType, sgEntityList):
 

@@ -12,6 +12,7 @@ from pytd.util.sysutils import qtGuiApp, argToTuple
 from pytd.util.strutils import assertChars
 
 from davos.core.drctypes import DrcFile
+from pytd.util.logutils import logMsg
 
 class DamUser(object):
 
@@ -58,6 +59,10 @@ class DamEntity(object):
 
         bWeak = kwargs.pop("weak", False)
         bFail = kwargs.pop("fail", False)
+        bCreate = kwargs.pop("create", False)
+        if bCreate:
+            bWeak = True
+            kwargs.update(dbNode=True)
 
         if bWeak:
             try:
@@ -67,11 +72,30 @@ class DamEntity(object):
                     sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
                     raise RuntimeError(sMsg)
                 return None
-            drcFile = self.getLibrary(sSpace)._weakFile(sRcPath, **kwargs)
-        else:
-            drcFile = self.getResource(sSpace, sRcName, isFile=True, fail=bFail, **kwargs)
 
-        return drcFile
+            rcFile = self.getLibrary(sSpace)._weakFile(sRcPath, **kwargs)
+            if not bCreate:
+                return rcFile
+
+            if rcFile.exists():
+                return rcFile
+
+            dbNode = rcFile._dbnode
+            if dbNode:
+                sMsg = "File already declared in DB: '{}'.".format(rcFile.absPath())
+                raise RuntimeError(sMsg + "\n{}".format(dbNode.dataRepr()))
+
+            parentDir = rcFile.parentDir()
+            if not parentDir.exists():
+                os.makedirs(parentDir.absPath())
+
+            open(rcFile.absPath(), "w+").close()
+            rcFile.refresh(simple=True, dbNode=False)
+
+        else:
+            rcFile = self.getResource(sSpace, sRcName, isFile=True, fail=bFail, **kwargs)
+
+        return rcFile
 
     def getResource(self, sSpace, sRcName="entity_dir", **kwargs):
 

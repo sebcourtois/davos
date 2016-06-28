@@ -174,7 +174,8 @@ class DrcEntry(DrcMetaObject):
     def _askedToRefresh(self, bRefresh):
 
         if (not bRefresh) and (not self._dbnode):
-            print u"{}'s DbNode not loaded so forced to refresh.".format(self)
+            if inDevMode():
+                print u"{}'s DbNode not loaded so forced to refresh.".format(self)
             return True
 
         return bRefresh
@@ -317,6 +318,10 @@ class DrcEntry(DrcMetaObject):
             newData = {} if data is None else data.copy()
             sDbPath = self.dbPath()
             newData.update({"file":sDbPath})
+
+            sOrigin = os.environ.get("DAVOS_SITE")
+            if sOrigin and ("origin" not in newData):
+                newData.update({"origin":sOrigin})
 
             if (not sDbPath.endswith("/")) and kwargs.get("syncRules", True):
                 try:

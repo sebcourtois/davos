@@ -368,7 +368,7 @@ class DamProject(object):
 
     def getRcParam(self, sSection, sRcName, sParam, default="NoEntry"):
 
-        rcSettings = self.getVar(sSection, "resources_settings", {})
+        rcSettings = self.getVar(sSection, "resource_settings", {})
 
         if default == "NoEntry":
             return rcSettings[sRcName][sParam]
@@ -820,7 +820,7 @@ class DamProject(object):
         if not sRcName:
             return dependDct
 
-        rcsSettings = self.getVar(sSection, "resources_settings")
+        rcsSettings = self.getVar(sSection, "resource_settings")
         if sRcName in rcsSettings:
             rcDepDct = rcsSettings[sRcName].get("dependency_types", {})
 
@@ -1082,7 +1082,7 @@ class DamProject(object):
 
     def iterConfigOutcomes(self, sSection):
 
-        rcsSettings = self.getVar(sSection, "resources_settings")
+        rcsSettings = self.getVar(sSection, "resource_settings")
         for sRcName, settings in rcsSettings.iteritems():
             outcomes = settings.get("outcomes")
             if outcomes:

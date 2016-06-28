@@ -21,7 +21,7 @@ def syncProperty(sDbKey, **kwargs):
     'copyable':True,
     'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,
     'uiVisible':True,
-    'uiCategory':"06_Sync",
+    'uiCategory':"060_Sync",
     }
     params.update(**kwargs)
     return params
@@ -35,7 +35,7 @@ DrcLibraryProperties = (
     'reader':'',
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiCategory':'01_General',
+    'uiCategory':'010_General',
     'uiDecorated':True,
     }
 ),
@@ -51,7 +51,7 @@ DrcEntryProperties = (
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'Name',
-    'uiCategory':'01_General',
+    'uiCategory':'010_General',
     'uiDecorated':True,
     }
 ),
@@ -63,7 +63,7 @@ DrcEntryProperties = (
     'reader':'fileName()',
     'uiEditable':Eds.Disabled,
     'uiVisible':False,
-    'uiCategory':'01_General',
+    'uiCategory':'010_General',
     'uiDecorated':False,
     }
 ),
@@ -89,9 +89,25 @@ DrcEntryProperties = (
 #     'uiEditable':Eds.Disabled,
 #     'uiVisible':True,
 #     'uiDisplay':'Creation Date',
-#     'uiCategory':'01_General',
+#     'uiCategory':'010_General',
 #     }
 # ),
+('dbMtime',
+    {
+    'type':'db_time',
+    'isMulti':False,
+    'default':0,
+    'accessor':'_dbnode',
+    'reader':'getField(time)',
+    'writer':'setField(time)',
+    'lazy':True,
+    'copyable':True,
+    'uiEditable':Eds.Disabled,
+    'uiVisible':True,
+    'uiDisplay':'Published On',
+    'uiCategory':'042_Version',
+    }
+),
 ('syncRules',
     {
     'type':'db_str',
@@ -105,7 +121,7 @@ DrcEntryProperties = (
     'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'',
-    'uiCategory':"06_Sync",
+    'uiCategory':"060_Sync",
     }
 ),
 ('dmnAngoulmSync',
@@ -127,19 +143,6 @@ DrcEntryProperties = (
 
 DrcFileProperties = [
 
-('fileSize',
-    {
-    'type':'drc_size',
-    'isMulti':False,
-    'default':0,
-    'accessor':'_qfileinfo',
-    'reader':'size()',
-    'uiEditable':Eds.Disabled,
-    'uiVisible':True,
-    'uiDisplay':'Size',
-    'uiCategory':'05_File',
-    }
-),
 ('lockOwner',
     {
     'type':'db_str',
@@ -151,7 +154,7 @@ DrcFileProperties = [
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'Locked',
-    'uiCategory':'04_Version',
+    'uiCategory':'040_Version',
     }
 ),
 ('currentVersion',
@@ -167,23 +170,7 @@ DrcFileProperties = [
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'Ver.',
-    'uiCategory':'04_Version',
-    }
-),
-('dbMtime',
-    {
-    'type':'db_time',
-    'isMulti':False,
-    'default':0,
-    'accessor':'_dbnode',
-    'reader':'getField(time)',
-    'writer':'setField(time)',
-    'lazy':True,
-    'copyable':True,
-    'uiEditable':Eds.Disabled,
-    'uiVisible':True,
-    'uiDisplay':'Published On',
-    'uiCategory':'04_Version',
+    'uiCategory':'041_Version',
     }
 ),
 ('author',
@@ -199,22 +186,7 @@ DrcFileProperties = [
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'',
-    'uiCategory':'04_Version',
-    }
-),
-('locked',
-    {
-    'type':'db_bool',
-    'isMulti':False,
-    'default':False,
-    'accessor':'_dbnode',
-    'reader':'isLocked()',
-    'writer':'setLocked()',
-    'lazy':True,
-    'uiEditable':Eds.Disabled,
-    'uiVisible':False,
-    'uiDisplay':'',
-    'uiCategory':None,
+    'uiCategory':'043_Version',
     }
 ),
 ('comment',
@@ -230,7 +202,7 @@ DrcFileProperties = [
     'uiEditable':Eds.Enabled,
     'uiVisible':True,
     'uiDisplay':'',
-    'uiCategory':'04_Version',
+    'uiCategory':'044_Version',
     }
 ),
 ('origin',
@@ -246,7 +218,35 @@ DrcFileProperties = [
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'Published From',
-    'uiCategory':'04_Version',
+    'uiCategory':'045_Version',
+    }
+),
+('fileSize',
+    {
+    'type':'drc_size',
+    'isMulti':False,
+    'default':0,
+    'accessor':'_qfileinfo',
+    'reader':'size()',
+    'uiEditable':Eds.Disabled,
+    'uiVisible':True,
+    'uiDisplay':'Size',
+    'uiCategory':None,
+    }
+),
+('locked',
+    {
+    'type':'db_bool',
+    'isMulti':False,
+    'default':False,
+    'accessor':'_dbnode',
+    'reader':'isLocked()',
+    'writer':'setLocked()',
+    'lazy':True,
+    'uiEditable':Eds.Disabled,
+    'uiVisible':False,
+    'uiDisplay':'',
+    'uiCategory':None,
     }
 ),
 ('sourceSize',

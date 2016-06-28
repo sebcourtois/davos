@@ -83,7 +83,7 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
     if bShots:
         syncedPathItems.extend(iterSyncedResource(proj, "shot", allSgShotList))
 
-    seqDirSet = set(e.getResource("public", dbNode=False).parentDir()
+    seqDirSet = set(e.getResource("public", dbNode=False, weak=True).parentDir()
                     for e, _, _ in syncedPathItems)
 
     for seqDir in seqDirSet:
@@ -93,20 +93,25 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
     rcRuleItems = []
     for damEntity, sAbsPath, sSyncRuleList in reversed(syncedPathItems):
 
-        drcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
-        dbNode = drcEntry.getDbNode(fromDb=False)
+        rcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
+        #print rcEntry, sAbsPath, damEntity, rcEntry.syncRules
+        if not rcEntry:
+            continue
 
-        sTime = ""
-        if dbNode:
-            if dbNode.getField("sync_rules"):
-                continue
+        if rcEntry.syncRules == sSyncRuleList:
+            continue
 
-            sTime = toDisplayText(dbNode.getField("time"))
+        sTime = toDisplayText(rcEntry.dbMtime)
 
-        print sAbsPath, sSyncRuleList, sTime
-        rcRuleItems.append((drcEntry, sSyncRuleList))
+#        sTime = ""
+#        dbNode = rcEntry._dbnode
+#        if dbNode:
+#            sTime = toDisplayText(datetime.fromtimestamp(dbNode.time / 1000))
+
+        print damEntity, rcEntry, rcEntry.syncRules, sSyncRuleList, sTime
+        rcRuleItems.append((rcEntry, sSyncRuleList))
 #        if not dryRun:
-#            drcEntry.setSyncRules(sSyncRuleList)
+#            rcEntry.setSyncRules(sSyncRuleList)
 
     return rcRuleItems
 
@@ -138,7 +143,7 @@ def iterSyncedResource(proj, sEntityType, sgEntityList):
         pathIter = proj.iterRcPaths("public", sSection, tokens=vars(damEntity))
         for sRcName, sAbsPath in pathIter:
             sSyncRuleList = proj.getRcParam(sSection, sRcName, "default_sync_rules", None)
-            if sSyncRuleList and osp.exists(sAbsPath):
+            if sSyncRuleList:# and osp.exists(sAbsPath):
                 #print damEntity, sRcName, sSyncRuleList
                 yield damEntity, sAbsPath, sSyncRuleList
 

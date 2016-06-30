@@ -918,15 +918,16 @@ class DamProject(object):
                                                           'sg_current_release_version',
                                                           'sg_task'])
 
-    def findSgVersions(self, sgEntity, baseName="", sgTask=None, moreFilters=None,
+    def findSgVersions(self, sgEntity=None, baseName="", sgTask=None, moreFilters=None,
                        moreFields=None, limit=0):
 
         shotgundb = self._shotgundb
 
-        filters = [
-            ['project', 'is', {'type':'Project', 'id':shotgundb._getProjectId()}],
-            ['entity', 'is', sgEntity]
-        ]
+        filters = [['project', 'is', {'type':'Project', 'id':shotgundb._getProjectId()}],
+                   ]
+
+        if sgEntity is not None:
+            filters.append(['entity', 'is', sgEntity])
 
         order = [{'field_name':'created_at', 'direction':'desc'}]
 
@@ -940,7 +941,8 @@ class DamProject(object):
         if moreFilters:
             filters.extend(moreFilters)
 
-        fields = ['code', 'sg_current_release_version', 'sg_task']
+        fields = ['code', 'sg_current_release_version', 'sg_task', 'sg_source_file',
+                  'sg_status_list']
         if moreFields:
             fields.extend(moreFields)
 

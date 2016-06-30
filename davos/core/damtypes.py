@@ -432,12 +432,16 @@ class DamEntity(object):
 
     def findSgVersions(self, resourceName="", **kwargs):
 
+        sgEntity = kwargs.pop("sgEntity", None)
+        if sgEntity is None:
+            sgEntity = self.getSgInfo()
+
         sBaseName = kwargs.pop("baseName", "")
         if (not sBaseName) and resourceName:
             sRcPath = self.getPath("public", resourceName)
             sBaseName, _ = osp.splitext(osp.basename(sRcPath))
 
-        return self.project.findSgVersions(self.getSgInfo(), baseName=sBaseName, **kwargs)
+        return self.project.findSgVersions(sgEntity, baseName=sBaseName + "-v", **kwargs)
 
     def getDependencyConf(self, sDepType, sRcName=""):
 

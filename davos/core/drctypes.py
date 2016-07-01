@@ -6,11 +6,11 @@ import filecmp
 from fnmatch import fnmatch
 import shutil
 import errno
+from itertools import islice
 
 from PySide.QtCore import QDir
 
 from pytd.gui.dialogs import confirmDialog
-
 from pytd.util.logutils import logMsg, forceLog
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
 from pytd.util.fsutils import addEndSlash, pathNorm
@@ -36,6 +36,7 @@ from .utils import mkVersionSuffix
 from .utils import splitStep
 
 from pytd.util import fsutils
+
 copyFile = setWaitCursor(fsutils.copyFile)
 shutilCopy2 = setWaitCursor(shutil.copy2)
 
@@ -209,10 +210,23 @@ class DrcEntry(DrcMetaObject):
     def loadChildren(self):
 
         self.childrenLoaded = True
+        loadedChildren = self.loadedChildren
 
-        for child in self.iterChildren():
-            child.addModelRow(self)
-            self.loadedChildren.append(child)
+        c = len(loadedChildren)
+        loadedChildren.extend(self.iterChildren())
+
+        if c != len(loadedChildren):
+            for child in islice(loadedChildren, c, None):
+                child.addModelRow(self)
+
+#        newChildren = tuple(self.iterChildren())
+#        if not newChildren:
+#            return
+#
+#        loadedChildren.extend(newChildren)
+#        self.addModelRows(newChildren)
+
+        return
 
     def iterChildren(self, *nameFilters, **kwargs):
 
@@ -483,7 +497,17 @@ class DrcEntry(DrcMetaObject):
 
         parentPrpty = parent.metaProperty(model.primaryProperty)
         for parentItem in parentPrpty.viewItems:
-            model.loadRowItems(self, parentItem)
+            model.loadRow(self, parentItem)
+
+    def addModelRows(self, children):
+
+        model = self.library._itemmodel
+        if not model:
+            return
+
+        parentPrpty = self.metaProperty(model.primaryProperty)
+        for parentItem in parentPrpty.viewItems:
+            model.loadRows(children, parentItem)
 
     def delModelRow(self):
 

@@ -60,7 +60,7 @@ class DrcLibrary(DrcDir):
 
         model = self._itemmodel
         if model:
-            model.loadRowItems(self, model)
+            model.loadRow(self, model)
 
     def displayViewItems(self):
 

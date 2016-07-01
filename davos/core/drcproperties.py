@@ -77,7 +77,7 @@ DrcEntryProperties = (
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'File Date',
-    'uiCategory':None,
+    'uiCategory':'051_File',
     }
 ),
 # ('creationTime',
@@ -230,8 +230,8 @@ DrcFileProperties = [
     'reader':'size()',
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Size',
-    'uiCategory':None,
+    'uiDisplay':'File Size',
+    'uiCategory':'050_File',
     }
 ),
 ('locked',

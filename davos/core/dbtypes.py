@@ -35,6 +35,9 @@ class DummyDbCon(object):
         logMsg(u"{}({})".format('dummy: graph', ids), log='debug')
         return []
 
+    def search_one(self, sQuery):
+        logMsg(u"{}({})".format('dummy: search_one', sQuery), log='debug')
+        return {}
 
 class DrcDb(object):
 

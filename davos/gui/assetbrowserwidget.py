@@ -85,6 +85,8 @@ class AssetBrowserWidget(QtGui.QWidget, Ui_AssetBrowserWidget):
 
         view.setWindowTitle(sWinTitle)
 
+        self.treeWidget.childrenWidget.resizeColumnsToContents()
+
         return bSuccess
 
     def setupModelData(self, project):

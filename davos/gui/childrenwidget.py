@@ -112,6 +112,9 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         self.filterEdit.clear()
         self.childrenView.changeRootIndex(viewIndex)
 
+    def resizeColumnsToContents(self):
+        return self.childrenView.resizeColumnsToContents()
+
     def revealItem(self, item, **kwargs):
         self.childrenView.revealItem(item, **kwargs)
 

@@ -124,6 +124,12 @@ class BrowserTreeWidget(BaseTreeWidget):
 
     def syncTreeSelection(self, index):
 
+#        childrenView = self.childrenWidget.childrenView
+#
+#        childrenView.selectionModel().clear()
+#        childrenView.resizeColumnsToContents()
+#        childrenView.setItemHeight(childrenView.itemHeight)
+
         self.childrenWidget.updatePathBar(index)
 
         bItemPressed = self.treeView.wasAnItemPressed()

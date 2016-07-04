@@ -5,12 +5,15 @@ import os
 from PySide import QtGui
 
 from davos.gui.assetbrowserwindow import AssetBrowserWindow
+from pytd.util.sysutils import qtGuiApp
 
 WINDOW_NAME = "assetBrowserWin"
 
 def launch(sProject, argv):
 
-    app = QtGui.QApplication(argv)
+    app = qtGuiApp()
+    if not app:
+        app = QtGui.QApplication(argv)
 
     #print QtGui.QStyleFactory.keys()
     app.setStyle("Cleanlooks")

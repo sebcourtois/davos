@@ -215,9 +215,17 @@ class DrcEntry(DrcMetaObject):
         c = len(loadedChildren)
         loadedChildren.extend(self.iterChildren())
 
-        if c != len(loadedChildren):
-            for child in islice(loadedChildren, c, None):
-                child.addModelRow(self)
+        model = self.library._itemmodel
+        if not model:
+            return
+
+        bStateList = model.disableDynamicSortFilters()
+        try:
+            if c != len(loadedChildren):
+                for child in islice(loadedChildren, c, None):
+                    child.addModelRow(self)
+        finally:
+            model.restoreDynamicSortFilters(bStateList)
 
 #        newChildren = tuple(self.iterChildren())
 #        if not newChildren:

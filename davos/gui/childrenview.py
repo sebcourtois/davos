@@ -84,10 +84,10 @@ class ChildrenView(BaseTreeView):
 #            for i, sProperty in enumerate(viewModel.propertyList):
 #                self.setColumnHidden(i, (sProperty not in sPropertyList))
 
-        self.setRootIndex(newRootIndex)
         self.selectionModel().clear()
+        self.setRootIndex(newRootIndex)
         self.resizeColumnsToContents()
-        self.setItemHeight(self.itemHeight)
+        #self.setItemHeight(self.itemHeight)
         self.rootIndexChanged.emit(newRootIndex)
 
     def backToParentIndex(self):

@@ -925,7 +925,15 @@ class DrcDir(DrcEntry):
 
         sRootPath, sDirName = osp.split(self.absPath())
         sFileName = sDirName + "_preview.jpg"
-        return pathJoin(sRootPath, sDirName, sFileName)
+        sImgPath = pathJoin(sRootPath, sDirName, sFileName)
+
+        library = self.library
+        parentDir = self
+        while (parentDir != library) and (not osp.exists(sImgPath)):
+            parentDir = parentDir.parentDir()
+            sImgPath = parentDir.imagePath()
+
+        return sImgPath
 
     def suppress(self):
         parentDir = self.parentDir()
@@ -2389,7 +2397,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
     def imagePath(self):
         sRoot, sExt = osp.splitext(self.absPath())
-        return sRoot + sExt.replace('.', '_') + "_preview.jpg"
+        sImgPath = sRoot + sExt.replace('.', '_') + "_preview.jpg"
+        if not osp.exists(sImgPath):
+            sImgPath = self.parentDir().imagePath()
+        return sImgPath
 
     def suppress(self):
         parentDir = self.parentDir()

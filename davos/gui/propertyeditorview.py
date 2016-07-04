@@ -61,8 +61,7 @@ class PropertyWidgetDelegate(QtGui.QStyledItemDelegate):
                 model = index.model()
                 prptyItem = model.itemFromIndex(index)
                 if prptyItem and prptyItem.isValid():
-                    prptyItem.loadImage()
-                    image = index.data(ItemUserRole.ImageRole)
+                    image = prptyItem.loadImage()
 
             if isinstance(image, QtGui.QPixmap):
                 editor.setIcon(QtGui.QIcon(clampPixmapSize(image, 256)))

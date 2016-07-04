@@ -71,24 +71,32 @@ class ChildrenView(BaseTreeView):
             return
 
         viewModel = self.model()
+        if isinstance(viewModel, QtGui.QSortFilterProxyModel):
+            srcModel = viewModel.sourceModel()
+        else:
+            srcModel = viewModel
+
         newRootItem = viewModel.itemFromIndex(newRootIndex)
         if newRootItem:
 
             if not newRootItem.hasChildren():
                 return
 
-            if isinstance(viewModel, QtGui.QSortFilterProxyModel):
-                viewModel.filterRootIndex = viewModel.sourceModel().indexFromItem(newRootItem)
+            if newRootItem:
+                viewModel.filterRootIndex = srcModel.indexFromItem(newRootItem)
 
-#            sPropertyList = newRootItem.__class__.childrenViewProperties
-#            for i, sProperty in enumerate(viewModel.propertyList):
-#                self.setColumnHidden(i, (sProperty not in sPropertyList))
+        if viewModel.canFetchMore(newRootIndex):
+            viewModel.fetchMore(newRootIndex)
 
         self.selectionModel().clear()
         self.setRootIndex(newRootIndex)
-        self.resizeColumnsToContents()
         #self.setItemHeight(self.itemHeight)
+        self.resizeColumnsToContents()
+
+    def setRootIndex(self, newRootIndex):
+        res = BaseTreeView.setRootIndex(self, newRootIndex)
         self.rootIndexChanged.emit(newRootIndex)
+        return res
 
     def backToParentIndex(self):
 

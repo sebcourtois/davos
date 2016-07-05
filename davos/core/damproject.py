@@ -664,9 +664,11 @@ class DamProject(object):
             if sStepDir in sSgStepDct:
                 ctxData['sg_step'] = sSgStepDct[sStepDir]
 
+        damEntity = None
         if "name" in ctxData:
             damEntity = self._entityFromContext(ctxData, fail=False)
-            ctxData["dam_entity"] = damEntity
+
+        ctxData["dam_entity"] = damEntity
 
         return ctxData
 

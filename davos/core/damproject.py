@@ -770,7 +770,7 @@ class DamProject(object):
                 pubFile.ensureLocked(autoLock=True)
 
             mainVersFile, sgVersion = mainPubFile.publishEditedFile(mainPrivFile, checkLock=False,
-                                                         **kwargs)
+                                                                    **kwargs)
         except:
             for pubFile in pubOutcomeList:
                 pubFile.restoreLockState()

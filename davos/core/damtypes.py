@@ -68,10 +68,9 @@ class DamEntity(object):
             try:
                 sRcPath = self.getPath(sSpace, pathVar=sRcName)
             except AttributeError:
-                if bFail:
-                    sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
-                    raise RuntimeError(sMsg)
-                return None
+                sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
+                raise EnvironmentError(sMsg)
+                #return None
 
             rcFile = self.getLibrary(sSpace)._weakFile(sRcPath, **kwargs)
             if not bCreate:
@@ -83,7 +82,7 @@ class DamEntity(object):
             dbNode = rcFile._dbnode
             if dbNode:
                 sMsg = "File already declared in DB: '{}'.".format(rcFile.absPath())
-                raise RuntimeError(sMsg + "\n{}".format(dbNode.dataRepr()))
+                raise EnvironmentError(sMsg + "\n{}".format(dbNode.dataRepr()))
 
             parentDir = rcFile.parentDir()
             if not parentDir.exists():
@@ -105,10 +104,8 @@ class DamEntity(object):
         try:
             sRcPath = self.getPath(sSpace, pathVar=sRcName)
         except AttributeError:
-            if bFail:
-                sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
-                raise RuntimeError(sMsg)
-            return None
+            sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
+            raise EnvironmentError(sMsg)
 
         proj = self.project
         library = self.getLibrary(sSpace)
@@ -119,7 +116,7 @@ class DamEntity(object):
 
         if bFail and (not drcEntry):
             sMsg = "No such {}: '{}'".format("file" if bFile else "resource", sRcPath)
-            raise RuntimeError(sMsg)
+            raise EnvironmentError(sMsg)
 
         return drcEntry
 

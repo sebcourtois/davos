@@ -2092,7 +2092,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         sgVersionData.update({"created_at":self.dbMtime})
 
         filters = [["created_at", "less_than", self.dbMtime]]
-        prevSgVersList = proj.findSgVersions(sgEntity, baseName=self.baseName,
+        prevSgVersList = proj.findSgVersions(sgEntity, rcEntry=self,
                                              moreFilters=filters, limit=1)
         if prevSgVersList:
             prevSgVers = prevSgVersList[0]
@@ -2119,16 +2119,20 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
     def getSgVersion(self, create=False):
 
-        sVersionName = self.sgVersionName()
-        sgVersion = self.library.project.getSgVersion(sVersionName)
+        proj = self.library.project
+
+        sgVersion = proj.getSgVersion(self)
 
         if (sgVersion is None) and create:
-            sgVersion = self.library.project.publishSgVersions([self])[0]
+            sgVersion = proj.publishSgVersions([self])[0]
 
         return sgVersion
 
     def sgVersionName(self):
-        return osp.splitext(self.name)[0]
+        sBaseName, sExt = osp.splitext(self.name)
+        if sExt.lower() in (".ma", ".mb"):
+            return sBaseName
+        return self.name
 
     def getVersionFile(self, v, weak=False, fail=False, dbNode=True, refresh=True):
 

@@ -883,8 +883,8 @@ class DamProject(object):
                                .format(headFile))
 
         damEntity = headFile.getEntity(fail=True, ctxData=ctxData)
-        sgVersions = damEntity.findSgVersions(resourceName=sRcName)
-        sgVersNames = tuple(d["code"] for d in sgVersions)
+        sgVersList = damEntity.findSgVersions(resourceName=sRcName)
+        sSgVersPathList = tuple(d["sg_source_file"] for d in sgVersList)
 
         sgVersionData = headFile._beginPublishSgVersion()
         sgTask = sgVersionData.get("sg_task")
@@ -897,7 +897,7 @@ class DamProject(object):
             sgVersionData = headFile._beginPublishSgVersion(versionFile, sgVersionData)
 
             sgVersion = None
-            if versionFile.sgVersionName() in sgVersNames:
+            if versionFile.envPath() in sSgVersPathList:
                 print "Shotgun Version already exists for {}.".format(versionFile)
             else:
                 sgVersion = versionFile.createSgVersion(sgVersionData)
@@ -907,23 +907,28 @@ class DamProject(object):
 
         return newSgVersions
 
-    def getSgVersion(self, sVersionName):
+    def getSgVersion(self, versionFile):
 
         shotgundb = self._shotgundb
         if not shotgundb:
             return None
 
         filters = [['project', 'is', {'type':'Project', 'id':shotgundb._getProjectId()}],
-                   ['code', 'is', sVersionName]]
+                   ['sg_source_file', 'is', versionFile.envPath()]]
 
-        return shotgundb.sg.find_one("Version", filters, ['code', 'entity',
-                                                          'sg_current_release_version',
-                                                          'sg_task'])
+        fields = ['code', 'sg_current_release_version', 'sg_task', 'sg_source_file',
+                  'sg_status_list']
 
-    def findSgVersions(self, sgEntity=None, baseName="", sgTask=None, moreFilters=None,
+        return shotgundb.sg.find_one("Version", filters, fields)
+
+    def findSgVersions(self, sgEntity=None, rcEntry=None, sgTask=None, moreFilters=None,
                        moreFields=None, limit=0):
 
         shotgundb = self._shotgundb
+
+        if rcEntry:
+            assert rcEntry.isPublic(), "Given file must be public."
+            #assert not rcEntry.isVersionFile(), "Given file must not be a version."
 
         filters = [['project', 'is', {'type':'Project', 'id':shotgundb._getProjectId()}],
                    ]
@@ -936,9 +941,20 @@ class DamProject(object):
         if sgTask:
             filters.append(['task', 'is', sgTask])
 
-        if baseName:
-            filters.append(['code', 'starts_with', baseName])
-            order = [{'field_name':'code', 'direction':'desc'}]
+        if rcEntry:
+            if rcEntry.isVersionFile():
+                versFile = rcEntry
+            else:
+                versFile = rcEntry.getVersionFile(0, weak=True)
+
+            sEnvPath = versFile.envPath()
+            sBasePath, sExt = osp.splitext(sEnvPath)
+            sBasePath = sBasePath.rsplit('-v', 1)[0] + '-v'
+
+            filters += [['sg_source_file', 'starts_with', sBasePath],
+                        ['sg_source_file', 'ends_with', sExt]]
+
+            order = [{'field_name':'sg_source_file', 'direction':'desc'}]
 
         if moreFilters:
             filters.extend(moreFilters)

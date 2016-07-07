@@ -433,12 +433,11 @@ class DamEntity(object):
         if sgEntity is None:
             sgEntity = self.getSgInfo()
 
-        sBaseName = kwargs.pop("baseName", "")
-        if (not sBaseName) and resourceName:
-            sRcPath = self.getPath("public", resourceName)
-            sBaseName, _ = osp.splitext(osp.basename(sRcPath))
+        rcEntry = None
+        if resourceName:
+            rcEntry = self.getResource("public", resourceName, weak=True)
 
-        return self.project.findSgVersions(sgEntity, baseName=sBaseName + "-v", **kwargs)
+        return self.project.findSgVersions(sgEntity, rcEntry=rcEntry, **kwargs)
 
     def getDependencyConf(self, sDepType, sRcName=""):
 

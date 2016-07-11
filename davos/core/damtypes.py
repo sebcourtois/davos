@@ -69,8 +69,10 @@ class DamEntity(object):
                 sRcPath = self.getPath(sSpace, pathVar=sRcName)
             except AttributeError:
                 sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
-                raise EnvironmentError(sMsg)
-                #return None
+                if bFail:
+                    raise EnvironmentError(sMsg)
+                logMsg(sMsg, warning=True)
+                return None
 
             rcFile = self.getLibrary(sSpace)._weakFile(sRcPath, **kwargs)
             if not bCreate:
@@ -105,7 +107,10 @@ class DamEntity(object):
             sRcPath = self.getPath(sSpace, pathVar=sRcName)
         except AttributeError:
             sMsg = "{} has no such resource: '{}' !".format(self, sRcName)
-            raise EnvironmentError(sMsg)
+            if bFail:
+                raise EnvironmentError(sMsg)
+            logMsg(sMsg, warning=True)
+            return None
 
         proj = self.project
         library = self.getLibrary(sSpace)

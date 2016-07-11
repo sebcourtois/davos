@@ -4,19 +4,13 @@ import os
 from davos.core.damproject import DamProject
 from pytd.util.sysutils import timer, argToTuple
 
-def _iterWastedDbNodes(proj, libraries=None, limit=0):
+def _iterWastedDbNodes(*rcDirList, **kwargs):
 
-    if libraries:
-        libraries = argToTuple(libraries)
-        pubLibs = tuple(l for l in proj.loadedLibraries.itervalues()
-                            if l.isPublic() and (l.sectionName in libraries))
-    else:
-        pubLibs = tuple(l for l in proj.loadedLibraries.itervalues()
-                            if l.isPublic())
+    iLimit = kwargs.pop("limit", 0)
 
-    for pubLib in pubLibs:
+    for rcDir in rcDirList:
 
-        dbNodeList = pubLib.loadChildDbNodes(recursive=True, noVersions=True)
+        dbNodeList = rcDir.loadChildDbNodes(recursive=True, **kwargs)
         #print pubLib, len(dbNodeList)
 
         numDbNodes = len(dbNodeList)
@@ -25,17 +19,16 @@ def _iterWastedDbNodes(proj, libraries=None, limit=0):
         for dbnode in dbNodeList:
             c += 1
 
-            if limit and c == limit:
+            if iLimit and c == iLimit:
                 break
 
-            print "Processing {}/{} db nodes from {}".format(c, numDbNodes,
-                                                             pubLib)
+            print "Processing {}/{} db nodes from {}".format(c, numDbNodes, rcDir)
 
             sDbPath = dbnode.file
             sAbsPath = ""
 
             try:
-                sAbsPath = pubLib.dbToAbsPath(sDbPath)
+                sAbsPath = rcDir.library.dbToAbsPath(sDbPath)
             except ValueError:
                 pass
 
@@ -72,16 +65,16 @@ proj = None
 wastedNodes = None
 dbNodeList = None
 
-def launch(project="", **kwargs):
+sProject = os.environ["DAVOS_INIT_PROJECT"]# if not project else project
+proj = DamProject(sProject)
+print sProject.center(80, "-")
+
+def launch(*args, **kwargs):
 
     global proj, wastedNodes, dbNodeList
 
-    sProject = os.environ["DAVOS_INIT_PROJECT"] if not project else project
-    proj = DamProject(sProject)
-    print sProject.center(80, "-")
-
     if wastedNodes is None:
-        wastedNodes = findWastedDbNodes(proj, **kwargs)
+        wastedNodes = findWastedDbNodes(*args, **kwargs)
 
     numNodes = len(wastedNodes)
     print '\n', '\n'.join(n.file + "\n    " + os.path.normpath(p) for n, p in wastedNodes)

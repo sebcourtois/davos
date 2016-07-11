@@ -6,7 +6,7 @@ import filecmp
 from fnmatch import fnmatch
 import shutil
 import errno
-from itertools import islice
+from itertools import islice, groupby
 
 from PySide.QtCore import QDir
 
@@ -609,7 +609,6 @@ class DrcEntry(DrcMetaObject):
                 print "created    ", sDbPath
             else:
                 toUpdateNodes.append(dbNode)
-                print "updated    ", sDbPath
 
             if not bCached:
                 drcFile._cacheDbNode(dbNode, refresh=False)
@@ -619,10 +618,20 @@ class DrcEntry(DrcMetaObject):
 
         numUpdNodes = len(toUpdateNodes)
         if numUpdNodes:
+            sIdList = tuple(n.id_ for n in toUpdateNodes)
+
+            sortKey = lambda n: n._data["#parent"] + "_" + n.name
+            dbVersIter = (n for n in dbNodeDct.itervalues()
+                          if ("#parent" in n._data) and (n._data["#parent"] in sIdList))
+            dbVersList = sorted(dbVersIter, key=sortKey, reverse=True)
+            grpIter = groupby(dbVersList, key=lambda n: n._data["#parent"])
+            toUpdateNodes.extend((next(g) for _, g in grpIter))
+            numUpdNodes = len(toUpdateNodes)
+
             proj._db.updateNodes(toUpdateNodes, syncData)
 
-#        for drcFile in drcFileList:
-#            drcFile.refresh(simple=True)
+            sSep = "\nupdated    "
+            print sSep + sSep.join(n.file for n in toUpdateNodes)
 
         print "- created: {} - updated: {} -".format(numCreated, numUpdNodes)
 

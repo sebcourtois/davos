@@ -559,7 +559,7 @@ class DrcEntry(DrcMetaObject):
 
         if applyRules:
             syncData = self._evalSyncRules(sRuleList)
-            print self, "applies", syncData, "..."
+            print self.relPath(), "applies", syncData, "..."
             if drcEntry:
                 print '    ...inherited from', drcEntry
 

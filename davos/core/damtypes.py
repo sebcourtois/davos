@@ -271,10 +271,11 @@ class DamEntity(object):
                 drcDir.setSyncRules(sSyncRuleList, applyRules=True)
 
         if bLog and sDestPathList:
+            sSep = "\n    "
             sAction = "Created" if not bDryRun else "Missing"
             sMsg = '\n{} {} paths for "{}":'.format(sAction, sSpace.upper(), sEntityName)
-            sMsg += "\n    " + "\n    ".join(sDestPathList)
-            print sMsg
+            sMsg += sSep + sSep.join(sDestPathList)
+            print sMsg, "\n"
 
         return sDestPathList
 

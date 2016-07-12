@@ -1,38 +1,19 @@
 
-import argparse
-import os;osp = os.path
-
 from pytd.util.sysutils import inDevMode, timer, toStr, argToTuple
-from pytd.util.qtutils import setWaitCursor
+#from pytd.util.qtutils import setWaitCursor
 from pytd.util.logutils import logMsg
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.utiltypes import MemSize
+from itertools import groupby
 
 try:
     import davos_env
     davos_env.load()
 except ImportError:pass
 
-from davos.core.damproject import DamProject
 from davos.core.damtypes import DamAsset, DamShot
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--project", "-p", default=os.environ.get("DAVOS_INIT_PROJECT"))
-ns = parser.parse_args()
-
-sProject = ns.project
-if not sProject:
-    sProject = raw_input("project: ")
-
-proj = DamProject(sProject)
-while not proj:
-    sProject = raw_input("project: ")
-    proj = DamProject(sProject)
-
-print ""
-print (" Project: '{}' ".format(sProject)).center(80, "-")
-
-def deleteJunkDirDbNodes(dryRun=True):
+def deleteJunkDirDbNodes(proj, dryRun=True):
 
     dirNodes = proj._db.findNodes("file:/^/zomb/.+/$/")
     ruledNodePaths = tuple(n.file for n in dirNodes if n.getField("sync_rules"))
@@ -51,10 +32,10 @@ def deleteJunkDirDbNodes(dryRun=True):
 
     print len(dirNodes), c, len(ruledNodePaths)
 
-@setWaitCursor
-@timer
-def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
-                        moreFilters=None, moreFields=None):
+#@setWaitCursor
+#@timer
+def setSyncRulesToDefault(proj, entityType="", dryRun=True, includeOmitted=False,
+                          filters=None, fields=None):
 
     syncedPathItems = []
 
@@ -68,13 +49,13 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
 
     if bAssets:
         allSgAstList = proj.listAllSgAssets(includeOmitted=includeOmitted,
-                                            moreFilters=moreFilters, moreFields=moreFields)
+                                            moreFilters=filters, moreFields=fields)
 #        allSgAstList.append({"code":"chfjhgrjlkhdjtr"})
         print "Assets:", len(allSgAstList)
 
     if bShots:
         allSgShotList = proj.listAllSgShots(includeOmitted=includeOmitted,
-                                            moreFilters=moreFilters, moreFields=moreFields)
+                                            moreFilters=filters, moreFields=fields)
         print "Shots:", len(allSgShotList)
 
     if bAssets:
@@ -83,15 +64,15 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
     if bShots:
         syncedPathItems.extend(iterSyncedResource(proj, "shot", allSgShotList))
 
-    seqDirSet = set(e.getResource("public", dbNode=False, weak=True).parentDir()
-                    for e, _, _ in syncedPathItems)
-
-    for seqDir in seqDirSet:
-        print seqDir, "loadChildDbNodes"
-        seqDir.loadChildDbNodes(recursive=True, noVersions=True)
+    grpIter = groupby(syncedPathItems, key=lambda x:x[0].parentEntity())
+    for k, grp in grpIter:
+        damEntity = next(grp)[0]
+        parentDir = damEntity.getResource("public", dbNode=False, weak=True).parentDir()
+        print "loading DbNodes for '{}'".format(k)
+        parentDir.loadChildDbNodes(recursive=True, noVersions=True)
 
     rcRuleItems = []
-    for damEntity, sAbsPath, sSyncRuleList in reversed(syncedPathItems):
+    for damEntity, sAbsPath, sSyncRuleList in syncedPathItems:
 
         rcEntry = damEntity.getLibrary().getEntry(sAbsPath, dbNode=False)
         #print rcEntry, sAbsPath, damEntity, rcEntry.syncRules
@@ -108,7 +89,7 @@ def setDefaultSyncRules(proj, entityType="", dryRun=True, includeOmitted=False,
 #        if dbNode:
 #            sTime = toDisplayText(datetime.fromtimestamp(dbNode.time / 1000))
 
-        print damEntity, rcEntry, rcEntry.syncRules, sSyncRuleList, sTime
+        print rcEntry.relPath(), rcEntry.syncRules, sSyncRuleList, sTime
         rcRuleItems.append((rcEntry, sSyncRuleList))
 #        if not dryRun:
 #            rcEntry.setSyncRules(sSyncRuleList)
@@ -147,8 +128,7 @@ def iterSyncedResource(proj, sEntityType, sgEntityList):
                 #print damEntity, sRcName, sSyncRuleList
                 yield damEntity, sAbsPath, sSyncRuleList
 
-
-def addMissingSyncFlags():
+def addMissingSyncFlags(proj):
 
     proj.getLibrary("public", "shot_lib").loadChildDbNodes("file:/sq.+_ref.mov$/i")
 
@@ -169,7 +149,7 @@ def addMissingSyncFlags():
             print "updated:", movFile._dbnode.setData(data)
             continue
 
-def iterFileFromDb(sRootDirPath, sFileSuffix, data=None, noVersions=False):
+def iterFileFromDb(proj, sRootDirPath, sFileSuffix, data=None, noVersions=False):
 
     if not sRootDirPath.startswith("/"):
         sRootDirPath = "/" + sRootDirPath
@@ -208,7 +188,7 @@ def iterFileFromDb(sRootDirPath, sFileSuffix, data=None, noVersions=False):
         if f:
             yield f
 
-def logRcFileData(sDbDirPath, sFilePattern, sortBy="", **kwargs):
+def logRcFileData(proj, sDbDirPath, sFilePattern, sortBy="", **kwargs):
 
     sAllSites = proj.listAllSites()
 
@@ -234,7 +214,7 @@ def logRcFileData(sDbDirPath, sFilePattern, sortBy="", **kwargs):
     sMsg = "- {} '{}'  files".format(count, sFilePattern)
     print "{:<48}| {:<15}".format(sMsg, toDisplayText(MemSize(sizeSum)))
 
-def setFileSyncRules(files, sRuleList, writeRules=True, dryRun=True):
+def setFileSyncRules(proj, files, sRuleList, writeRules=True, dryRun=True):
 
     syncData = proj._evalSyncRules(sRuleList)
     if writeRules:
@@ -266,7 +246,7 @@ def setFileSyncRules(files, sRuleList, writeRules=True, dryRun=True):
 
     print len(dbNodes)
 
-def setOriginsFromSourceFile(dryRun=True):
+def setOriginsFromSourceFile(proj, dryRun=True):
 
     originItems = [("\\\\ZOMBILLENIUM\\ZOMBIDAMAS\\", "dmn_angouleme"),
                    ("\\\\lv7000_fileserver\\Zombidamas\\", "dream_wall"),
@@ -291,7 +271,7 @@ def setOriginsFromSourceFile(dryRun=True):
             proj._db._update(ids, {"origin":sSite})
 
 
-def benchmark():
+def benchmark(proj):
     @timer
     def test(sQuery):
         ids = proj._damasdb.search(sQuery)

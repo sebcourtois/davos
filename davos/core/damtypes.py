@@ -185,7 +185,7 @@ class DamEntity(object):
         if not osp.exists(sEntityDirPath):
 
             if entityDir:
-                dbNode = entityDir.getDbNode()
+                dbNode = entityDir.loadDbNode()
                 if dbNode:
                     sMsg = """{}'s directory already exists in DB: \n{}"""
                     raise RuntimeError(sMsg.format(self, dbNode.dataRepr()))
@@ -223,7 +223,7 @@ class DamEntity(object):
                     sEntryType = "File"
                     drcEntry = library._weakFile(sDestPath, dbNode=False)
 
-                dbNode = drcEntry.getDbNode(fromDb=False)
+                dbNode = drcEntry.loadDbNode(fromDb=False)
                 if dbNode:
                     print "{} already exists in DB: '{}'".format(sEntryType,
                                                                  drcEntry.dbPath())
@@ -257,7 +257,7 @@ class DamEntity(object):
                 if bDirCreated:
                     sSyncRuleList = drcDir.getParam("default_sync_rules", None)
                 else:
-                    dbNode = drcDir.getDbNode(fromDb=False)
+                    dbNode = drcDir.loadDbNode(fromDb=False)
                     if dbNode:
                         drcDir.refresh(simple=True, dbNode=False)
                         sSyncRuleList = drcDir.syncRules

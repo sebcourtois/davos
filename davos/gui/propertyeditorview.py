@@ -63,12 +63,15 @@ class PropertyWidgetDelegate(QtGui.QStyledItemDelegate):
                 if prptyItem and prptyItem.isValid():
                     image = prptyItem.loadImage()
 
-            if isinstance(image, QtGui.QPixmap):
-                editor.setIcon(QtGui.QIcon(clampPixmapSize(image, 256)))
-            elif isinstance(image, QtGui.QIcon):
-                editor.setIcon(image)
-
-        QtGui.QStyledItemDelegate.setEditorData(self, editor, index)
+            if image:
+                if isinstance(image, QtGui.QPixmap):
+                    editor.setIcon(QtGui.QIcon(clampPixmapSize(image, 256)))
+                elif isinstance(image, QtGui.QIcon):
+                    editor.setIcon(image)
+            else:
+                editor.setIcon(index.data(ItemUserRole.IconRole))
+        else:
+            QtGui.QStyledItemDelegate.setEditorData(self, editor, index)
 
 class PropertyWidgetMapper(QtGui.QDataWidgetMapper):
 
@@ -216,7 +219,6 @@ class PropertyEditorView(QtGui.QWidget, Ui_PropertyEditorView):
         childrenView = self.treeWidget.childrenWidget.childrenView
         selModel = childrenView.selectionModel()
 
-        print selModel.selectedRows()
         if not selModel.selectedRows():
             self.updateReadersVisibility(hideAll=True)
 

@@ -6,7 +6,9 @@ from fnmatch import fnmatch
 from pytd.gui.dialogs import promptDialog
 from pytd.util.logutils import logMsg
 from pytd.util.sysutils import importModule, inDevMode
-from pytd.util.fsutils import pathSplitDirs
+from pytd.util.fsutils import pathSplitDirs, pathResolve
+from pytd.util.fsutils import jsonRead, jsonWrite
+
 from pytd.util.strutils import padded
 
 
@@ -93,4 +95,25 @@ def splitStep(sTaskName):
 
 def damasServerPort():
     return os.getenv("DAMAS_DEV_PORT", "8443") if inDevMode() else "8443"
+
+def loadUserPrefs():
+
+    global DAVOS_USER_PREFS
+
+    try:
+        p = pathResolve(r"%USERRPOFILE%\davos_user_prefs.json")
+        DAVOS_USER_PREFS = jsonRead(p)
+    except EnvironmentError:
+        DAVOS_USER_PREFS = {}
+
+    return DAVOS_USER_PREFS
+
+def saveUserPrefs():
+
+    global DAVOS_USER_PREFS
+
+    if DAVOS_USER_PREFS:
+        p = pathResolve(r"%USERRPOFILE%\davos_user_prefs.json")
+        jsonWrite(p, DAVOS_USER_PREFS)
+
 

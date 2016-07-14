@@ -1037,7 +1037,7 @@ class DamProject(object):
 
         def prunedDbPaths(fileList):
             for i, f in enumerate(fileList):
-                dbNode = f.getDbNode(fromDb=False)
+                dbNode = f.loadDbNode(fromDb=False)
                 if i == 0:
                     trgtId = dbNode.id_
                 else:

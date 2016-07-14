@@ -222,7 +222,7 @@ def setFileSyncRules(proj, files, sRuleList, writeRules=True, dryRun=True):
 
     prunedData = dict((k, v) for k, v in syncData.iteritems() if v is not None)
 
-    items = tuple((f, f.getDbNode(fromDb=False)) for f in files)
+    items = tuple((f, f.loadDbNode(fromDb=False)) for f in files)
 
     sMsg = ""
     for f in (f for f, n in items if not n):

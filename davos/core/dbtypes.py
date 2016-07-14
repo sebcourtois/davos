@@ -74,33 +74,40 @@ class DrcDb(object):
     def findNodes(self, sQuery, **kwargs):
         logMsg(sQuery, log='all')
 
-        nodesIter = self._iterNodes(sQuery, returnIds=kwargs.get("returnIds", False))
-
         bDict = kwargs.get("asDict", False)
         sKeyField = kwargs.get("keyField", "")
 
+        if bDict and (not sKeyField):
+            raise ValueError("To be able to return as dict, please provide a 'keyField'!")
+
+        dbNodeList = self.__searchNodes(sQuery, returnIds=kwargs.get("returnIds", False))
+
         if bDict:
-            if not sKeyField:
-                raise ValueError("To be able to return as dict, \
-                                please provide a 'keyField'!")
+            return dict((n.getField(sKeyField), n) for n in dbNodeList) if dbNodeList else {}
 
-            return dict((n.getField(sKeyField), n) for n in nodesIter) if nodesIter else {}
+        return dbNodeList
 
-        nodes = list(nodesIter) if nodesIter else []
-        return nodes
-
-    def _iterNodes(self, sQuery, returnIds=False):
+    def __searchNodes(self, sQuery, returnIds=False):
         logMsg(sQuery, log='all')
 
         ids = self._search(sQuery)
         #print len(ids)
         if not ids:
-            return None
-
-        if returnIds:
+            return []
+        elif returnIds:
             return ids
 
-        return (DbNode(self, r) for r in self._read(ids) if r is not None)
+        recs = self._read(ids)
+        if not recs:
+            return []
+        elif recs[0] is None:
+            return []
+
+        nodeList = len(recs) * [None]
+        for i, r in enumerate(recs):
+            nodeList[i] = DbNode(self, r)
+
+        return nodeList
 
     def findRaw(self, sQuery):
 

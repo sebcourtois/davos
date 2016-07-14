@@ -21,7 +21,7 @@
     <number>0</number>
    </property>
    <item>
-    <widget class="ToolBar" name="pathToolBar" native="true">
+    <widget class="PathSwitchBox" name="pathSelector">
      <property name="sizePolicy">
       <sizepolicy hsizetype="Preferred" vsizetype="Minimum">
        <horstretch>0</horstretch>
@@ -31,8 +31,17 @@
      <property name="minimumSize">
       <size>
        <width>50</width>
-       <height>25</height>
+       <height>26</height>
       </size>
+     </property>
+     <property name="editable">
+      <bool>true</bool>
+     </property>
+     <property name="maxVisibleItems">
+      <number>20</number>
+     </property>
+     <property name="frame">
+      <bool>true</bool>
      </property>
     </widget>
    </item>
@@ -208,10 +217,9 @@
    <container>1</container>
   </customwidget>
   <customwidget>
-   <class>ToolBar</class>
-   <extends>QWidget</extends>
+   <class>PathSwitchBox</class>
+   <extends>QComboBox</extends>
    <header>pytd.gui.widgets</header>
-   <container>1</container>
   </customwidget>
  </customwidgets>
  <resources/>

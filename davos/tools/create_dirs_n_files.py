@@ -229,8 +229,16 @@ def launch(rootDirList, update=False, dryRun=True, project="", dialogParent=None
     treeWdg.defaultRoles = {Qt.CheckStateRole:(0, Qt.Unchecked)}
     treeWdg.createTree(treeDataList)
 
-    for i in xrange(treeWdg.topLevelItemCount()):
-        treeWdg.topLevelItem(i).setExpanded(True)
+    topItemCount = treeWdg.topLevelItemCount()
+    if topItemCount == 1:
+        curItem = treeWdg.topLevelItem(0)
+        treeWdg.setRootIndex(treeWdg.indexFromItem(curItem))
+        while curItem.childCount() == 1:
+            curItem = curItem.child(0)
+            curItem.setExpanded(True)
+    else:
+        for i in xrange(topItemCount):
+            treeWdg.topLevelItem(i).setExpanded(True)
 
     dlg.show()
 

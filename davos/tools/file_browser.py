@@ -4,10 +4,11 @@ import os
 
 from PySide import QtGui
 
-from davos.gui.assetbrowserwindow import AssetBrowserWindow
 from pytd.util.sysutils import qtGuiApp
 
-WINDOW_NAME = "assetBrowserWin"
+from davos.gui.assetbrowserwindow import AssetBrowserWindow
+
+WINDOW_NAME = "AssetBrowserWin"
 
 def launch(sProject, argv):
 
@@ -24,8 +25,7 @@ def launch(sProject, argv):
     if sProject:
         mainWin.setProject(sProject)
 
-    sys.exit(app.exec_())
-
+    return sys.exit(app.exec_())
 
 if __name__ == "__main__":
 

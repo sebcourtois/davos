@@ -16,7 +16,7 @@ def launch(sProject, argv):
         app = QtGui.QApplication(argv)
 
     #print QtGui.QStyleFactory.keys()
-    app.setStyle("Cleanlooks")
+    #app.setStyle("Cleanlooks")
 
     mainWin = AssetBrowserWindow(WINDOW_NAME)
     mainWin.show()

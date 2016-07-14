@@ -16,7 +16,7 @@ class TreeItem(QTreeWidgetItem):
 
     def __init__(self, *args, **kwargs):
         super(TreeItem, self).__init__(*args, **kwargs)
-        #self.setFlags(self.flags() | Qt.ItemIsTristate)
+        self.setFlags(self.flags() | Qt.ItemIsEditable)
 
 def launch(dryRun=True, project=""):
 

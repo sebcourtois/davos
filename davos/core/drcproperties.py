@@ -332,7 +332,7 @@ class DbBaseProperty(DrcBaseProperty):
         super(DbBaseProperty, self).__init__(sProperty, metaobj)
 
     def createAccessor(self):
-        dbnode = self._metaobj.getDbNode()
+        dbnode = self._metaobj.loadDbNode()
         if not dbnode:
             dbnode, _ = self._metaobj.createDbNode(check=False)
         return dbnode

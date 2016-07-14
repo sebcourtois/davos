@@ -101,7 +101,7 @@ class DrcEntry(DrcMetaObject):
 
         #print self._dbnode, sAbsPath
         if (not self._dbnode) and self.isPublic():
-            self._dbnode = self.getDbNode(fromDb=kwargs.get('dbNode', True))
+            self._dbnode = self.loadDbNode(fromDb=kwargs.get('dbNode', True))
 
             sDbPrptyNames = self.__class__.propertyPerAccessorDct["_dbnode"]
             DrcMetaObject.loadData(self, propertyNames=sDbPrptyNames)
@@ -227,13 +227,6 @@ class DrcEntry(DrcMetaObject):
         finally:
             model.restoreDynamicSortFilters(bStateList)
 
-#        newChildren = tuple(self.iterChildren())
-#        if not newChildren:
-#            return
-#
-#        loadedChildren.extend(newChildren)
-#        self.addModelRows(newChildren)
-
         return
 
     def iterChildren(self, *nameFilters, **kwargs):
@@ -332,42 +325,13 @@ class DrcEntry(DrcMetaObject):
         bCreated = False
         dbnode = None
 
-        if kwargs.get("check", True):
-            dbnode = self.getDbNode()
+        if kwargs.pop("check", True):
+            dbnode = self.loadDbNode()
 
         if not dbnode:
-
-            newData = {} if data is None else data.copy()
-            sDbPath = self.dbPath()
-            newData.update({"file":sDbPath})
-
-            sOrigin = os.environ.get("DAVOS_SITE")
-            if sOrigin and ("origin" not in newData):
-                newData.update({"origin":sOrigin})
-
-            if (not sDbPath.endswith("/")) and kwargs.get("syncRules", True):
-                try:
-                    parentDir = self.parentDir(weak=True)
-                    rulesPerExtDct = parentDir.getParam("per_ext_sync_rules", default={})
-                    _, sExt = osp.splitext(self.name)
-
-                    if sExt in rulesPerExtDct:
-                        sRuleList = rulesPerExtDct[sExt]
-                        newData["sync_rules"] = ",".join(sRuleList)
-                    else:
-                        sRuleList, _ = self.inheritedSyncRules()
-
-                    syncData = self._evalSyncRules(sRuleList)
-                    newData.update((k, v) for k, v in syncData.iteritems()
-                                   if (k not in newData) or (v is not None))
-                except Exception as e:
-                    if self.library.project._inSebMode():
-                        raise
-                    sMsg = u"<createDbNode> {} could not inherit sync rules: {}"
-                    logMsg(sMsg.format(self, toStr(e)), warning=True)
-
+            initData = self.getDbNodeInitData(data, **kwargs)
             #print "creating DbNode:", data
-            dbnode = self.library._db.createNode(newData)
+            dbnode = self.library._db.createNode(initData)
             if dbnode:
                 bCreated = True
                 self._cacheDbNode(dbnode)
@@ -379,8 +343,41 @@ class DrcEntry(DrcMetaObject):
 
         return dbnode, bCreated
 
+    def getDbNodeInitData(self, data=None, **kwargs):
+
+        initData = {} if data is None else data.copy()
+        sDbPath = self.dbPath()
+        initData.update({"file":sDbPath})
+
+        sOrigin = os.environ.get("DAVOS_SITE")
+        if sOrigin and ("origin" not in initData):
+            initData.update({"origin":sOrigin})
+
+        if (not sDbPath.endswith("/")) and kwargs.get("syncRules", True):
+            try:
+                parentDir = self.parentDir(weak=True)
+                rulesPerExtDct = parentDir.getParam("per_ext_sync_rules", default={})
+                _, sExt = osp.splitext(self.name)
+
+                if sExt in rulesPerExtDct:
+                    sRuleList = rulesPerExtDct[sExt]
+                    initData["sync_rules"] = ",".join(sRuleList)
+                else:
+                    sRuleList, _ = self.inheritedSyncRules()
+
+                syncData = self._evalSyncRules(sRuleList)
+                initData.update((k, v) for k, v in syncData.iteritems()
+                               if (k not in initData) or (v is not None))
+            except Exception as e:
+                if self.library.project._inSebMode():
+                    raise
+                sMsg = u"<createDbNode> {} could not inherit sync rules: {}"
+                logMsg(sMsg.format(self, toStr(e)), warning=True)
+
+        return initData
+
     #@forceLog(log="debug")
-    def getDbNode(self, fromDb=True, fromCache=True):
+    def loadDbNode(self, fromDb=True, fromCache=True):
         logMsg(log='all')
 
         assert self.isPublic(), "File is NOT PUBLIC !"
@@ -596,7 +593,7 @@ class DrcEntry(DrcMetaObject):
             sDbPath = drcFile.dbPath()
 
             bCached = True
-            dbNode = drcFile.getDbNode(fromDb=False)
+            dbNode = drcFile.loadDbNode(fromDb=False)
             if not dbNode:
                 dbNode = dbNodeDct.get(sDbPath)
                 bCached = False
@@ -620,6 +617,7 @@ class DrcEntry(DrcMetaObject):
         if numUpdNodes:
             sIdList = tuple(n.id_ for n in toUpdateNodes)
 
+            # for each head file, its latest version needs to be updated too
             sortKey = lambda n: n._data["#parent"] + "_" + n.name
             dbVersIter = (n for n in dbNodeDct.itervalues()
                           if ("#parent" in n._data) and (n._data["#parent"] in sIdList))
@@ -711,9 +709,11 @@ class DrcEntry(DrcMetaObject):
 
         library = self.library
 
-        ruleNodeDct = library.listChildDbNodes("sync_rules:/.+/", recursive=True,
-                                               asDict=True, keyField="file")
-        libNode = library.getDbNode()
+        sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(library.dbPath())
+        ruleNodeDct = library._db.findNodes(sQuery, asDict=True, keyField="file")
+#        ruleNodeDct = library.listChildDbNodes("sync_rules:/.+/", recursive=True,
+#                                               asDict=True, keyField="file")
+        libNode = library.loadDbNode()
         if libNode:
             ruleNodeDct[libNode.file] = libNode
 
@@ -741,7 +741,7 @@ class DrcEntry(DrcMetaObject):
 
     def getSyncData(self, **kwargs):
 
-        dbNode = self.getDbNode(**kwargs)
+        dbNode = self.loadDbNode(**kwargs)
         if not dbNode:
             return
 
@@ -793,7 +793,7 @@ class DrcEntry(DrcMetaObject):
 
         logMsg("Writing DbNode data:", data, self, log='debug')
 
-        dbnode = self.getDbNode()
+        dbnode = self.loadDbNode()
         if not dbnode:
             self.createDbNode(data, check=False)
         else:
@@ -931,17 +931,9 @@ class DrcDir(DrcEntry):
         return addEndSlash(DrcEntry.dbPath(self))
 
     def imagePath(self):
-
         sRootPath, sDirName = osp.split(self.absPath())
         sFileName = sDirName + "_preview.jpg"
         sImgPath = pathJoin(sRootPath, sDirName, sFileName)
-
-        library = self.library
-        parentDir = self
-        while (parentDir != library) and (not osp.exists(sImgPath)):
-            parentDir = parentDir.parentDir()
-            sImgPath = parentDir.imagePath()
-
         return sImgPath
 
     def suppress(self):
@@ -2067,7 +2059,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         versData = dict((k, v) for k, v in versData.iteritems() if v not in ("", None))
         versData['file'] = versionFile.dbPath()
 
-        curNode = self.getDbNode()
+        curNode = self.loadDbNode()
 
         logMsg("Creating version node: {}".format(versData), log="debug")
         versNode = self.library._db.createVersion(curNode.id_, versData)
@@ -2411,8 +2403,6 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
     def imagePath(self):
         sRoot, sExt = osp.splitext(self.absPath())
         sImgPath = sRoot + sExt.replace('.', '_') + "_preview.jpg"
-        if not osp.exists(sImgPath):
-            sImgPath = self.parentDir().imagePath()
         return sImgPath
 
     def suppress(self):

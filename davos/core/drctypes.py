@@ -54,7 +54,7 @@ class DrcEntry(DrcMetaObject):
     propertiesDctItems = DrcEntryProperties
     propertiesDct = dict(propertiesDctItems)
 
-    # defines which property will be displayed as a Tree in UI.
+    # defines which property will be displayed in TreeView.
     primaryProperty = propertiesDctItems[0][0]
 
     def __init__(self, drcLib, absPathOrInfo=None, **kwargs):
@@ -927,6 +927,9 @@ class DrcDir(DrcEntry):
 
         return homoLib.getEntry(sHomoPath, dbNode=False)
 
+    def relPath(self):
+        return addEndSlash(DrcEntry.relPath(self))
+
     def dbPath(self):
         return addEndSlash(DrcEntry.dbPath(self))
 
@@ -988,7 +991,7 @@ class DrcFile(DrcEntry):
 
         else:
             if os.name == "nt":
-                os.system("explorer {}".format(osp.normpath(p)))
+                os.system("explorer {}".format(toStr(osp.normpath(p))))
             else:
                 raise NotImplementedError("Sorry, not implemented for your OS yet.")
 

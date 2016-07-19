@@ -1,4 +1,6 @@
 
+import traceback
+
 #from PySide.QtCore import Slot, QObject
 from PySide import QtGui
 
@@ -9,6 +11,9 @@ from pytd.util.sysutils import inDevMode
 from davos.core.damproject import DamProject
 
 from .ui.ui_assetbrowserwidget import Ui_AssetBrowserWidget
+from davos.core.utils import getPref
+from pytd.util.fsutils import pathJoin, addEndSlash
+from pytd.util.logutils import logMsg
 
 STYLE = """
 QTreeView{
@@ -87,6 +92,12 @@ class AssetBrowserWidget(QtGui.QWidget, Ui_AssetBrowserWidget):
 
         self.treeWidget.childrenWidget.resizeColumnsToContents()
 
+        try:
+            self.loadPathHistoryFromPrefs()
+        except:
+            traceback.print_exc()
+            #logMsg(e.message, warning=True)
+
         return bSuccess
 
     def setupModelData(self, project):
@@ -98,6 +109,33 @@ class AssetBrowserWidget(QtGui.QWidget, Ui_AssetBrowserWidget):
         treeWidget.setupModelData(project)
 
         self.propertyEditorView.connectToTreeWidget(treeWidget)
+
+    def loadPathHistoryFromPrefs(self):
+
+        proj = self.project
+        pathSelector = self.treeWidget.childrenWidget.pathSelector
+        pathSelector.clear()
+
+        sPathList = getPref("file_browser|path_history", [])
+        for sPath in sPathList:
+
+            sFullLibName, sRelPath = addEndSlash(sPath).split("/", 1)
+            rcLib = proj.loadedLibraries.get(sFullLibName)
+            if not rcLib:
+                continue
+
+            if sRelPath:
+                rcDir = rcLib.getEntry(sRelPath, dbNode=False)
+                if not rcDir:
+                    continue
+                sRelPath = rcDir.relPath()
+
+            sTreePath = addEndSlash(("/" + pathJoin(rcLib.label, sRelPath)))
+            sEntryPath = pathJoin(rcLib.fullName, sRelPath)
+            pathSelector.addItem(sTreePath, sEntryPath)
+
+        pathSelector.setCurrentIndex(-1)
+        #pathSelector.setEditText(p)
 
 #    def __del__(self):
 #        print "__del__", self.objectName()

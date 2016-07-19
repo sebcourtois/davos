@@ -69,7 +69,7 @@ class PropertyWidgetDelegate(QtGui.QStyledItemDelegate):
                 elif isinstance(image, QtGui.QIcon):
                     editor.setIcon(image)
             else:
-                editor.setIcon(index.data(Qt.DecorationRole))
+                editor.setIcon(index.data(ItemUserRole.IconRole))
         else:
             QtGui.QStyledItemDelegate.setEditorData(self, editor, index)
 

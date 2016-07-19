@@ -130,14 +130,6 @@ class ChildrenView(BaseTreeView):
         if ctxMenu:
             ctxMenu.launch(event)
 
-    def selectLeaf(self, *leafList , **kwargs):
-
-        model = self.model()
-
-        indexes = tuple(model.indexForLeaf(leaf) for leaf in leafList if (leaf.isInTree() and (leaf != model.root)))
-
-        self.selectIndex(*indexes, **kwargs)
-
     def revealItem(self, item, **kwargs):
 
         bAsRoot = kwargs.get("asRoot", False)

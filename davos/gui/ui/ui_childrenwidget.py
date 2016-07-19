@@ -2,7 +2,7 @@
 
 # Form implementation generated from reading ui file 'C:\Users\styx\DEVSPACE\git\z2k-pipeline-toolkit\python\davos-dev\resources\ui\childrenwidget.ui'
 #
-# Created: Thu Aug 20 09:19:51 2015
+# Created: Wed Jul 13 21:28:04 2016
 #      by: pyside-uic 0.2.14 running on PySide 1.2.0
 #
 # WARNING! All changes made in this file will be lost!
@@ -17,15 +17,18 @@ class Ui_ChildrenWidget(object):
         self.verticalLayout.setSpacing(2)
         self.verticalLayout.setContentsMargins(0, 0, 0, 0)
         self.verticalLayout.setObjectName("verticalLayout")
-        self.pathToolBar = ToolBar(ChildrenWidget)
+        self.pathSelector = PathSwitchBox(ChildrenWidget)
         sizePolicy = QtGui.QSizePolicy(QtGui.QSizePolicy.Preferred, QtGui.QSizePolicy.Minimum)
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.pathToolBar.sizePolicy().hasHeightForWidth())
-        self.pathToolBar.setSizePolicy(sizePolicy)
-        self.pathToolBar.setMinimumSize(QtCore.QSize(50, 25))
-        self.pathToolBar.setObjectName("pathToolBar")
-        self.verticalLayout.addWidget(self.pathToolBar)
+        sizePolicy.setHeightForWidth(self.pathSelector.sizePolicy().hasHeightForWidth())
+        self.pathSelector.setSizePolicy(sizePolicy)
+        self.pathSelector.setMinimumSize(QtCore.QSize(50, 26))
+        self.pathSelector.setEditable(True)
+        self.pathSelector.setMaxVisibleItems(20)
+        self.pathSelector.setFrame(True)
+        self.pathSelector.setObjectName("pathSelector")
+        self.verticalLayout.addWidget(self.pathSelector)
         self.childrenView = ChildrenView(ChildrenWidget)
         sizePolicy = QtGui.QSizePolicy(QtGui.QSizePolicy.Expanding, QtGui.QSizePolicy.Expanding)
         sizePolicy.setHorizontalStretch(0)
@@ -110,4 +113,4 @@ class Ui_ChildrenWidget(object):
         self.filterLabel.setText(QtGui.QApplication.translate("ChildrenWidget", "Filter :", None, QtGui.QApplication.UnicodeUTF8))
 
 from davos.gui.childrenview import ChildrenView
-from pytd.gui.widgets import ToolBar
+from pytd.gui.widgets import PathSwitchBox

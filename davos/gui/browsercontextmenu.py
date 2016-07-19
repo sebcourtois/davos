@@ -48,14 +48,16 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Refresh"             , "menu": "Main"    , "fnc":self.refreshItems               },
 
         { "label":"separator"           , "menu": "Main"    , "dev":False                           },
-        { "label":"View (Read-only)"    , "menu": "Main"    , "fnc":self.openFile                   },
-        { "label":"Import"              , "menu": "Main"    , "fnc":self.importFiles, "apps":["maya"]},
-        { "label":"Load References"     , "menu": "Main"    , "fnc":self.setMayaLoadReferences, "upd":self.updLoadReferencesAction
-                                        , "apps":["maya"], "checkable":True, "dev":False},
+        { "label":"View (Read-only)"    , "menu": "Main"    , "fnc":self.openFile, "history":True   },
+        { "label":"Import"              , "menu": "Main"    , "fnc":self.importFiles, "apps":["maya"]
+                                        , "history":True},
+        { "label":"Load References"     , "menu": "Main"    , "fnc":self.setMayaLoadReferences
+                                        , "apps":["maya"], "checkable":True, "dev":False
+                                        , "upd":self.updLoadReferencesAction},
 
         { "label":"separator"           , "menu": "Main"},
-        { "label":"Edit"                , "menu": "Main"    , "fnc":self.editFile                   },
-        { "label":"Publish..."          , "menu": "Main"    , "fnc":self.doPublish                  },
+        { "label":"Edit"                , "menu": "Main"    , "fnc":self.editFile, "history":True    },
+        { "label":"Publish..."          , "menu": "Main"    , "fnc":self.doPublish , "history":True  },
 
         { "label":"Off"                 , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[False]},
         { "label":"On"                  , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[True] },

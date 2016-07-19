@@ -1,17 +1,19 @@
 
 
+from collections import OrderedDict
+
 from PySide import QtGui
 from PySide.QtCore import Qt
 
 from pytd.util.sysutils import toUnicode, inDevMode
-
+from pytd.util.fsutils import pathNorm, addEndSlash, pathJoin
+from pytd.gui.itemviews.utils import ItemUserRole
 from pytd.gui.itemviews.baseproxymodel import BaseProxyModel
 from pytd.gui.itemviews.baseselectionmodel import BaseSelectionModel
 
 from .ui.ui_childrenwidget import Ui_ChildrenWidget
-from pytd.util.fsutils import pathNorm, addEndSlash
-from pprint import pprint
-from pytd.gui.itemviews.utils import ItemUserRole
+import functools
+from davos.core.utils import setPref, getPref
 
 
 class ChildrenProxyModel(BaseProxyModel):
@@ -60,6 +62,8 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
 
         self.setupUi(self)
 
+        self.currentPathDirs = []
+
         slider = self.rowHeightSlider
         slider.setMinimum(16)
         slider.setMaximum(64)
@@ -70,11 +74,13 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
 
         pathSelector = self.pathSelector
         pathSelector.setInsertPolicy(QtGui.QComboBox.NoInsert)
+        pathSelector.setMaxVisibleItems(25)
+        pathSelector.setMaxCount(50)
+#        for i in xrange(50):
+#            pathSelector.addItem('{:05d}'.format(i))
 
         pathToolBar = pathSelector.toolBar
         self.pathToolBar = pathToolBar
-
-        self.currentPathDirs = []
 
         pathSelector.pathChanged.connect(self.onPathEditorValidated)
         pathToolBar.actionTriggered.connect(self.pathActionTriggered)
@@ -95,7 +101,6 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         self.setSelectionModel(self.__class__.selectModelClass(model))
 
         self.childrenView.mainCtxMenu.beforeActionLaunched.connect(self.onContextMenuActionLaunched)
-
 
     def setSelectionModel(self, selectionModel):
         self.childrenView.setSelectionModel(selectionModel)
@@ -144,6 +149,7 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
             if childItem:
                 self.revealItem(childItem)
 
+
     def updatePathBar(self, index):
 
         pathToolBar = self.pathToolBar
@@ -169,12 +175,12 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
 
         bRoot = False
         count = 0
-        prevAction = None
+        lastAction = None
         while True:
 
             if not parentIndex.isValid():
                 parentItem = treeRoot
-                sDirName = "Root"
+                sDirName = ""
                 bRoot = True
             else:
                 model = parentIndex.model()
@@ -196,24 +202,23 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
             pathToolBar.setActionData(curAction, parentItem)
 
             if count == 0:
-                prevAction = curAction
+                lastAction = curAction
 
             if bRoot:
                 toolBtn.setArrowType(Qt.RightArrow)
                 break
 
-            #prevAction = curAction
             parentIndex = parentIndex.parent()
 
             count += 1
 
-        spacerAction = QtGui.QAction(pathToolBar)
-        spacerAction.setSeparator(True)
-        pathToolBar.insertAction(prevAction, spacerAction)
-        spacerWidget = pathToolBar.widgetForAction(spacerAction)
+        spacerWidget = QtGui.QToolButton(pathToolBar)
         spacerWidget.setObjectName("spacer")
         spacerWidget.setSizePolicy(QtGui.QSizePolicy.Expanding,
                                    QtGui.QSizePolicy.Preferred)
+        pathToolBar.insertWidget(lastAction, spacerWidget)
+
+        spacerWidget.clicked.connect(functools.partial(self.pathSelector.setLineEditVisible, True))
 
         self.currentPathDirs.reverse()
         self.pathSelector.setEditText(self.currentPath())
@@ -228,13 +233,15 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         sItemPath = self.pathSelector.currentText()
 
         if sItemPath:
-            self.reachItemFromPath(sItemPath)
+            bReached = self.reachItemFromPath(sItemPath)
+            if bReached:
+                self.addCurrentPathToHistory()
 
     def reachItemFromPath(self, sItemPath):
 
         if not sItemPath:
             self.pathSelector.setEditText(self.currentPath())
-            return
+            return False
 
         sItemPath = pathNorm(sItemPath)
         sDirList = sItemPath.strip("/").split("/")
@@ -246,7 +253,9 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         rootItem = srcModel.invisibleRootItem()
         rootIndex = rootItem.index()
 
-        for sDirName in sDirList:
+        iLastDir = len(sDirList) - 1
+        bItemReached = False
+        for i, sDirName in enumerate(sDirList):
 
             startItem = rootItem.child(0, 0)
             if not startItem:
@@ -264,9 +273,18 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
 
             rootItem = srcModel.itemFromIndex(rootIndex)
 
+            if i == iLastDir:
+                bItemReached = True
+
         self.changeRootIndex(viewModel.mapFromSource(rootIndex))
 
+        return bItemReached
+
     def onContextMenuActionLaunched(self, actionDct, checked):
+        if (actionDct.get("history", False) or (inDevMode() and  actionDct.get("dev", False))):
+            self.addCurrentPathToHistory()
+
+    def addCurrentPathToHistory(self):
 
         pathSelector = self.pathSelector
 
@@ -280,10 +298,27 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         elif i == 0:
             return
 
-        icon = self.childrenView.rootIndex().data(ItemUserRole.IconRole)
-        pathSelector.insertItem(0, icon, p)
+        rootIndex = self.childrenView.rootIndex()
+        currItem = self.model().itemFromIndex(rootIndex)
+
+        icon = rootIndex.data(ItemUserRole.IconRole)
+        rcEntry = currItem._metaobj
+        sEntryPath = pathJoin(rcEntry.library.fullName, rcEntry.relPath())
+
+        pathSelector.insertItem(0, icon, p, sEntryPath)
         pathSelector.setCurrentIndex(-1)
         pathSelector.setEditText(p)
+
+    def savePathHistoryToPrefs(self):
+
+        pathSelector = self.pathSelector
+
+        count = pathSelector.count()
+        sPathList = count * [0]
+        for i in xrange(count):
+            sPathList[i] = pathSelector.itemData(i)
+
+        setPref("file_browser|path_history", sPathList)
 
     def onSliderReleased(self):
         self.childrenView.resizeColumnToContents(0)

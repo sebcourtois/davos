@@ -9,6 +9,7 @@ from pytd.util.sysutils import inDevMode, toStr, hostApp
 from .ui.ui_assetbrowserwindow import Ui_AssetBrowserWin
 from .assetbrowserwidget import AssetBrowserWidget
 from pytd.gui.dialogs import confirmDialog
+from davos.core.utils import savePrefs
 
 STYLE = """
 QMainWindow{
@@ -62,6 +63,8 @@ class AssetBrowserWindow(QtGui.QMainWindow, Ui_AssetBrowserWin):
 #    def __del__(self):
 #        print "__del__", self.objectName()
 
-#    def closeEvent(self, event):
-#        print self, "closeEvent"
-#        return QtGui.QMainWindow.closeEvent(self, event)
+    def closeEvent(self, event):
+        #print "closeEvent", self
+        self.browserWidget.treeWidget.childrenWidget.savePathHistoryToPrefs()
+        savePrefs()
+        return QtGui.QMainWindow.closeEvent(self, event)

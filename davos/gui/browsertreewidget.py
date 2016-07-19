@@ -103,7 +103,6 @@ class BrowserTreeWidget(BaseTreeWidget):
         model = self.model()
 
         indexes = tuple(model.indexForItem(item) for item in itemList if (item != model.invisibleRootItem()))
-
         self.treeView.selectIndex(*indexes, **kwargs)
 
     def setupModelData(self, metamodel, **kwargs):
@@ -121,14 +120,11 @@ class BrowserTreeWidget(BaseTreeWidget):
         self.treeView.clicked.connect(self.childrenWidget.selectionModel().clear)
         self.setChildrenWidgetVisible(self.childrenViewEnabled)
 
-
-    def syncTreeSelection(self, index):
+    def onRootIndexChanged(self, index):
 
         self.childrenWidget.updatePathBar(index)
 
-        bItemPressed = self.treeView.wasAnItemPressed()
-        logMsg("syncTreeSelection, treeView item pressed = {0}".format(bItemPressed), log='debug')
-        if not bItemPressed:
+        if not self.treeView.hasFocus():
             self.treeView.selectIndex(index)
 
     def disconnectChildrenWidget(self):
@@ -141,13 +137,11 @@ class BrowserTreeWidget(BaseTreeWidget):
         if selModel:
             try: selModel.currentChanged.disconnect(childrenWidget.changeRootIndex)
             except RuntimeError: pass
-#            try: selModel.currentRowChanged.disconnect(childrenWidget.updatePathBar)
-#            except RuntimeError: pass
 
         try: treeView.clicked.disconnect(childrenWidget.changeRootIndex)
         except RuntimeError: pass
 
-        try: childrenView.rootIndexChanged.disconnect(self.syncTreeSelection)
+        try: childrenView.rootIndexChanged.disconnect(self.onRootIndexChanged)
         except RuntimeError: pass
 
     def connectChildrenWidget(self):
@@ -164,8 +158,7 @@ class BrowserTreeWidget(BaseTreeWidget):
 
         selModel.currentChanged.connect(childrenWidget.changeRootIndex)
         treeView.clicked.connect(childrenWidget.changeRootIndex)
-        childrenView.rootIndexChanged.connect(self.syncTreeSelection)
-#        selModel.currentRowChanged.connect(childrenWidget.updatePathBar)
+        childrenView.rootIndexChanged.connect(self.onRootIndexChanged)
 
     def setChildrenWidgetVisible(self, bVisible):
 
@@ -190,35 +183,3 @@ class BrowserTreeWidget(BaseTreeWidget):
     def switchViews(self):
         self.setChildrenWidgetVisible((not self.childrenWidget.isVisible()))
 
-
-    def revealLeaf(self, leaf, **kwargs):
-
-        parentList = leaf.getAllParents()
-        parentList.reverse()
-
-#        for p in parentList:
-#            p.updateLeaf( emitLeafAdded = False )
-
-        treeView = self.treeView
-        childrenWdg = self.childrenWidget
-        bChildrenWdgVis = childrenWdg.isVisible()
-
-#        for p in parentList:
-#            self.treeView.loadLeafChildren( p )
-
-        model = self.model()
-
-        for par in parentList:
-            index = model.indexForLeaf(par)
-            if index.isValid() and not treeView.isExpanded(index):
-                if bChildrenWdgVis:
-                    childrenWdg.changeRootIndex(index)
-                else:
-                    treeView.setExpanded(index, True)
-
-        if bChildrenWdgVis:
-            if parentList:
-                self.selectLeaf(par)
-            childrenWdg.revealLeaf(leaf, **kwargs)
-        else:
-            self.selectLeaf(leaf)

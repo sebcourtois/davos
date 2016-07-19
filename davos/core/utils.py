@@ -96,24 +96,79 @@ def splitStep(sTaskName):
 def damasServerPort():
     return os.getenv("DAMAS_DEV_PORT", "8443") if inDevMode() else "8443"
 
-def loadUserPrefs():
+def loadPrefs():
 
-    global DAVOS_USER_PREFS
+    global DAVOS_PREFS
 
     try:
-        p = pathResolve(r"%USERRPOFILE%\davos_user_prefs.json")
-        DAVOS_USER_PREFS = jsonRead(p)
+        p = pathResolve(r"%USERPROFILE%\davos_prefs.json")
+        DAVOS_PREFS = jsonRead(p)
     except EnvironmentError:
-        DAVOS_USER_PREFS = {}
+        DAVOS_PREFS = {}
 
-    return DAVOS_USER_PREFS
+    return DAVOS_PREFS
 
-def saveUserPrefs():
+def savePrefs():
 
-    global DAVOS_USER_PREFS
+    global DAVOS_PREFS
 
-    if DAVOS_USER_PREFS:
-        p = pathResolve(r"%USERRPOFILE%\davos_user_prefs.json")
-        jsonWrite(p, DAVOS_USER_PREFS)
+    if DAVOS_PREFS:
+        p = pathResolve(r"%USERPROFILE%\davos_prefs.json")
+        jsonWrite(p, DAVOS_PREFS)
 
+def setPref(in_sKey, value):
+
+    global DAVOS_PREFS
+
+    if "|" not in in_sKey:
+        DAVOS_PREFS[in_sKey] = value
+        return
+
+    sKeyList = in_sKey.split("|")
+    iLastKey = len(sKeyList) - 1
+    currPrefs = DAVOS_PREFS
+    sPrevKey = ""
+    prevPrefs = None
+    for i, sKey in enumerate(sKeyList):
+
+        if not isinstance(currPrefs, dict):
+            prevPrefs[sPrevKey] = {}
+            currPrefs = prevPrefs[sPrevKey]
+
+        if i == iLastKey:
+            currPrefs[sKey] = value
+            return
+
+        if sKey not in currPrefs:
+            currPrefs[sKey] = {}
+
+        prevPrefs = currPrefs
+        sPrevKey = sKey
+        currPrefs = currPrefs[sKey]
+
+def getPref(in_sKey, default=None):
+
+    global DAVOS_PREFS
+
+    if "|" not in in_sKey:
+        return DAVOS_PREFS.get(in_sKey, default)
+
+    sKeyList = in_sKey.split("|")
+    iLastKey = len(sKeyList) - 1
+    currPrefs = DAVOS_PREFS
+    for i, sKey in enumerate(sKeyList):
+
+        if not isinstance(currPrefs, dict):
+            k = "|".join(sKeyList[:(i + 1)])
+            logMsg("Not a pref dictionary: '{}'.".format(k), warning=True)
+            return default
+
+        if i == iLastKey:
+            return currPrefs.get(sKey, default)
+
+        if sKey in currPrefs:
+            currPrefs = currPrefs[sKey]
+        else:
+            logMsg("No such pref: '{}'.".format(in_sKey), warning=True)
+            return default
 

@@ -35,6 +35,8 @@ class DrcTreeModel(PropertyItemModel):
 
     iconProviderClass = DrcIconProvider
 
+    def __init__(self, *args, **kwargs):
+        super(DrcTreeModel, self).__init__(*args, **kwargs)
 
 class BrowserProxyModel(BaseProxyModel):
 

@@ -1,6 +1,5 @@
 
-
-from collections import OrderedDict
+import functools
 
 from PySide import QtGui
 from PySide.QtCore import Qt
@@ -12,8 +11,7 @@ from pytd.gui.itemviews.baseproxymodel import BaseProxyModel
 from pytd.gui.itemviews.baseselectionmodel import BaseSelectionModel
 
 from .ui.ui_childrenwidget import Ui_ChildrenWidget
-import functools
-from davos.core.utils import setPref, getPref
+from davos.core.utils import setPref
 
 
 class ChildrenProxyModel(BaseProxyModel):
@@ -82,7 +80,7 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         pathToolBar = pathSelector.toolBar
         self.pathToolBar = pathToolBar
 
-        pathSelector.pathChanged.connect(self.onPathEditorValidated)
+        pathSelector.pathChanged.connect(self.onPathSelectorChanged)
         pathToolBar.actionTriggered.connect(self.pathActionTriggered)
 
     def setModel(self, treeModel):
@@ -137,18 +135,21 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         pathToolBar = self.pathToolBar
 
         newRootItem = pathToolBar.actionData(action)
-        if newRootItem:
+        if not newRootItem:
+            return
 
-            childItem = None
-            actionList = pathToolBar.actions()
-            if actionList:
-                childItem = pathToolBar.actionData(actionList[-1])
+        childItem = None
+        actionList = pathToolBar.actions()
+        if actionList:
+            #print tuple(a.text() for a in actionList)
+            i = actionList.index(action)
+            childAction = actionList[i - 1]
+            childItem = pathToolBar.actionData(childAction)
 
-            self.changeRootIndex(self.model().indexFromItem(newRootItem))
+        self.changeRootIndex(self.model().indexFromItem(newRootItem))
 
-            if childItem:
-                self.revealItem(childItem)
-
+        if childItem:
+            self.revealItem(childItem)
 
     def updatePathBar(self, index):
 
@@ -228,59 +229,56 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
     def currentPath(self):
         return addEndSlash(("/" + "/".join(self.currentPathDirs)))
 
-    def onPathEditorValidated(self):
+    def onPathSelectorChanged(self, sItemPath, bEdited):
 
-        sItemPath = self.pathSelector.currentText()
+        if not sItemPath:
+            return
 
-        if sItemPath:
-            bReached = self.reachItemFromPath(sItemPath)
-            if bReached:
-                self.addCurrentPathToHistory()
+        bReached = self.reachItemFromPath(sItemPath)
+        if bReached:
+            self.addCurrentPathToHistory()
+            if bEdited:
+                self.pathSelector.setLineEditVisible(False)
 
-    def reachItemFromPath(self, sItemPath):
+    def reachItemFromPath(self, in_sItemPath):
+
+        sItemPath = pathNorm(in_sItemPath).strip("/")
 
         if not sItemPath:
             self.pathSelector.setEditText(self.currentPath())
-            return False
+            return True
 
-        sItemPath = pathNorm(sItemPath)
-        sDirList = sItemPath.strip("/").split("/")
+        sDirList = sItemPath.split("/")
 
         childrenView = self.childrenView
         viewModel = self.model()
         srcModel = childrenView.sourceModel()
 
         rootItem = srcModel.invisibleRootItem()
-        rootIndex = rootItem.index()
 
         iLastDir = len(sDirList) - 1
         bItemReached = False
         for i, sDirName in enumerate(sDirList):
 
-            startItem = rootItem.child(0, 0)
-            if not startItem:
+            foundChild = srcModel.childFromText(sDirName, parentItem=rootItem)
+            if not foundChild:
                 break
 
-            foundIndexes = srcModel.match(startItem.index(), Qt.DisplayRole,
-                                          sDirName, flags=Qt.MatchFixedString)
-            if not foundIndexes:
-                break
-
-            rootIndex = foundIndexes[0]
+            rootItem = foundChild
+            rootIndex = rootItem.index()
 
             if srcModel.canFetchMore(rootIndex):
                 srcModel.fetchMore(rootIndex)
 
-            rootItem = srcModel.itemFromIndex(rootIndex)
-
             if i == iLastDir:
                 bItemReached = True
 
-        self.changeRootIndex(viewModel.mapFromSource(rootIndex))
+        self.changeRootIndex(viewModel.mapFromSource(rootItem.index()))
 
         return bItemReached
 
     def onContextMenuActionLaunched(self, actionDct, checked):
+
         if (actionDct.get("history", False) or (inDevMode() and  actionDct.get("dev", False))):
             self.addCurrentPathToHistory()
 
@@ -296,7 +294,11 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         if i > 0:
             pathSelector.removeItem(i)
         elif i == 0:
-            return
+            icon = pathSelector.itemData(i, Qt.DecorationRole)
+            if not icon:
+                pathSelector.removeItem(i)
+            else:
+                return
 
         rootIndex = self.childrenView.rootIndex()
         currItem = self.model().itemFromIndex(rootIndex)

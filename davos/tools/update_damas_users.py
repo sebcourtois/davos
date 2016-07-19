@@ -1,8 +1,12 @@
 
 
 import os
+import hashlib
+from pprint import pprint
+
 from davos.core.damproject import DamProject
 from pytd.util.sysutils import fromUtf8
+from pytd.util.logutils import logMsg
 
 #from pytd.util.fsutils import iterPaths, ignorePatterns
 
@@ -18,45 +22,56 @@ def launch(dryRun=True):
     sgOperatorList = sg.find("CustomNonProjectEntity01", [],
                              fields=["sg_login", "sg_password", "sg_company"])
 
-    dbUserList = proj._db.findNodes("username:/.*/")
-    dbUserDict = dict((u.username, u) for u in dbUserList)
+    dbUserDict = proj._db.findNodes("username:/.*/", asDict=True, keyField="username")
+    #pprint(dbUserDict)
 
-    for sgOp in sgOperatorList:
+    for sgOpe in sgOperatorList:
 
-        sSgLogin, sSgPwd = sgOp["sg_login"], sgOp["sg_password"]
-        sCompany = sgOp["sg_company"]["name"]
-        #print sSgLogin, sSgPwd, toStr(sCompany)
+        sSgLogin = sgOpe["sg_login"]
+        sSgPwd = sgOpe["sg_password"]
+        sCompany = sgOpe["sg_company"]["name"]
+        bExists = (sSgLogin in dbUserDict)
+        print sSgLogin, fromUtf8(sCompany), bExists, sSgPwd
         if not sSgPwd:
+            #logMsg("'{}' ignored: No password defined.".format(sSgLogin))
             continue
 
-        sgData = {
-                "username":sSgLogin,
-                "password": sSgPwd,
-                "company":fromUtf8(sCompany),
-                }
+        if len(sSgPwd) == 32:
+            if not bExists:
+                logMsg("Cannot create '{}': password already encrypted.".format(sSgLogin))
+                continue
+            sMd5Pwd = sSgPwd
+        else:
+            h = hashlib.md5()
+            h.update(sSgPwd)
+            sMd5Pwd = h.hexdigest()
 
-        if sSgLogin in dbUserDict:
+        userData = {"username":sSgLogin,
+                    "password": sMd5Pwd,
+                    "company":fromUtf8(sCompany),
+                    }
 
+        #print userData
+        if bExists:
             userNode = dbUserDict[sSgLogin]
-            updData = dict((k, v) for k, v in sgData.iteritems()
+            updData = dict((k, v) for k, v in userData.iteritems()
                                     if v != userNode.getField(k))
 
-#            updData = {}
-#            for k, v in sgData.iteritems():
-#                print k, repr(v), repr(userNode.getField(k))
-
-            #print userNode._data
             if updData:
-                print "update user:", sSgLogin, updData
+                print "\n", "update user:", sSgLogin
+                pprint(updData)
                 if not dryRun:
-                    print userNode.setData(updData)
-
+                    userNode.setData(updData)
         else:
-            print "create user:", sgData
+            sMsg = "create user:\n"
+            sMsg += "login: {}\n".format(sSgLogin)
+            sMsg += "pwd: {}\n".format(sSgPwd)
+            print "\n" + sMsg
             if not dryRun:
-                print proj._db.createNode(sgData)
+                proj._db.createNode(userData)
 
-
+        if (not dryRun) and (sSgPwd != sMd5Pwd):
+            proj.updateSgEntity(sgOpe, sg_password=sMd5Pwd)
 
 #print proj._db.findNodes("username:sebastienc")
 #print proj._damasdb.signIn("devzombi", "Zomb1llen1um")

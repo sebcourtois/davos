@@ -927,6 +927,9 @@ class DrcDir(DrcEntry):
 
         return homoLib.getEntry(sHomoPath, dbNode=False)
 
+    def relPath(self):
+        return addEndSlash(DrcEntry.relPath(self))
+
     def dbPath(self):
         return addEndSlash(DrcEntry.dbPath(self))
 

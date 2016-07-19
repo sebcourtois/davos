@@ -1,4 +1,6 @@
 
+import traceback
+
 #from PySide.QtCore import Slot, QObject
 from PySide import QtGui
 
@@ -92,8 +94,9 @@ class AssetBrowserWidget(QtGui.QWidget, Ui_AssetBrowserWidget):
 
         try:
             self.loadPathHistoryFromPrefs()
-        except Exception as e:
-            logMsg(e.message, warning=True)
+        except:
+            traceback.print_exc()
+            #logMsg(e.message, warning=True)
 
         return bSuccess
 
@@ -116,17 +119,23 @@ class AssetBrowserWidget(QtGui.QWidget, Ui_AssetBrowserWidget):
         sPathList = getPref("file_browser|path_history", [])
         for sPath in sPathList:
 
-            sLibName, sRelPath = sPath.split("/", 1)
-            sSpace, sLibName = sLibName.split("|")
-            rcLib = proj.getLibrary(sSpace, sLibName)
-            rcDir = rcLib.getEntry(sRelPath, dbNode=False)
-            if not rcDir:
+            sFullLibName, sRelPath = addEndSlash(sPath).split("/", 1)
+            rcLib = proj.loadedLibraries.get(sFullLibName)
+            if not rcLib:
                 continue
 
-            sRelPath = rcDir.relPath()
+            if sRelPath:
+                rcDir = rcLib.getEntry(sRelPath, dbNode=False)
+                if not rcDir:
+                    continue
+                sRelPath = rcDir.relPath()
+
             sTreePath = addEndSlash(("/" + pathJoin(rcLib.label, sRelPath)))
             sEntryPath = pathJoin(rcLib.fullName, sRelPath)
             pathSelector.addItem(sTreePath, sEntryPath)
+
+        pathSelector.setCurrentIndex(-1)
+        #pathSelector.setEditText(p)
 
 #    def __del__(self):
 #        print "__del__", self.objectName()

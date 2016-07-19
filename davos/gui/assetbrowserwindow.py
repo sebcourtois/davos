@@ -1,15 +1,17 @@
 
 import os
+import traceback
 
 #from PySide.QtCore import Slot, QObject
 from PySide import QtGui
 
+from pytd.gui.dialogs import confirmDialog
 from pytd.util.sysutils import inDevMode, toStr, hostApp
+
+from davos.core.utils import savePrefs
 
 from .ui.ui_assetbrowserwindow import Ui_AssetBrowserWin
 from .assetbrowserwidget import AssetBrowserWidget
-from pytd.gui.dialogs import confirmDialog
-from davos.core.utils import savePrefs
 
 STYLE = """
 QMainWindow{
@@ -65,6 +67,11 @@ class AssetBrowserWindow(QtGui.QMainWindow, Ui_AssetBrowserWin):
 
     def closeEvent(self, event):
         #print "closeEvent", self
-        self.browserWidget.treeWidget.childrenWidget.savePathHistoryToPrefs()
-        savePrefs()
+        try:
+            self.browserWidget.treeWidget.childrenWidget.savePathHistoryToPrefs()
+            savePrefs()
+        except:
+            traceback.print_exc()
+
         return QtGui.QMainWindow.closeEvent(self, event)
+

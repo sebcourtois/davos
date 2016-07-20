@@ -31,12 +31,13 @@ def launch(dryRun=True):
         sSgPwd = sgOpe["sg_password"]
         sCompany = sgOpe["sg_company"]["name"]
         bExists = (sSgLogin in dbUserDict)
-        print sSgLogin, fromUtf8(sCompany), bExists, sSgPwd
-        if not sSgPwd:
-            #logMsg("'{}' ignored: No password defined.".format(sSgLogin))
-            continue
 
-        if len(sSgPwd) == 32:
+        #print sSgLogin, fromUtf8(sCompany), bExists, sSgPwd
+        if not sSgPwd:
+            if not bExists:
+                logMsg("Cannot create '{}': No password defined.".format(sSgLogin))
+            continue
+        elif len(sSgPwd) == 32:
             if not bExists:
                 logMsg("Cannot create '{}': password already encrypted.".format(sSgLogin))
                 continue

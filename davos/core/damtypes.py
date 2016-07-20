@@ -458,15 +458,15 @@ class DamEntity(object):
             raise ValueError(u"'{}' has no such dependency type: '{}'. Are valid: {}."
                              .format(sSection, sDepType, depTypes.keys()))
         try:
-            sDepDirName = depConfDct["public_loc"]
+            sDepDirName = depConfDct["dep_public_loc"]
         except KeyError:
-            raise EnvironmentError(u"Bad '{}' config in '{}'. Missing 'public_loc' key: {} !"
+            raise EnvironmentError(u"Bad '{}' config in '{}'. Missing 'dep_public_loc' key: {} !"
                                    .format(sDepType, sSection, depConfDct))
 
         entityDir = self.getResource("public", "entity_dir", fail=True, dbNode=False)
         pubLib = entityDir.library
 
-        sSrcDirPath = depConfDct.get("source_loc", "")
+        sSrcDirPath = depConfDct.get("dep_source_loc", "")
         if sSrcDirPath:
             sSpace, sSrcDirName = sSrcDirPath.split("|", 1)
             sSrcDirPath = self.getPath(sSpace, sSrcDirName)
@@ -474,7 +474,7 @@ class DamEntity(object):
         sDepDirPath = self.getPath("public", sDepDirName)
         pubDepDir = pubLib._weakDir(sDepDirPath, dbNode=False)
 
-        depConfDct.update(public_loc=pubDepDir, name=sDepType, source_loc=sSrcDirPath)
+        depConfDct.update({"dep_public_loc":pubDepDir, "name":sDepType, "dep_source_loc":sSrcDirPath})
 
         return depConfDct
 

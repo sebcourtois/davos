@@ -474,7 +474,9 @@ class DamEntity(object):
         sDepDirPath = self.getPath("public", sDepDirName)
         pubDepDir = pubLib._weakDir(sDepDirPath, dbNode=False)
 
-        depConfDct.update({"dep_public_loc":pubDepDir, "name":sDepType, "dep_source_loc":sSrcDirPath})
+        depConfDct.update({"name":sDepType,
+                           "dep_public_loc":pubDepDir,
+                           "dep_source_loc":sSrcDirPath})
 
         return depConfDct
 

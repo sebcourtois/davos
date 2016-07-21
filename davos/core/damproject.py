@@ -228,16 +228,19 @@ class DamProject(object):
 
         print "<{}> Loading libraries...".format(self)
 
-        for sSpace, sLibName in self._iterConfigLibraries():
-
-            drcLib = self.getLibrary(sSpace, sLibName)
-            if not drcLib:
-                continue
-
+        for drcLib in self.iterLibraries(dbNode=True, weak=False):
             if drcLib.primeProperty().viewItems:
                 drcLib.updModelRow()
             else:
                 drcLib.addModelRow()
+
+    def iterLibraries(self, dbNode=True, weak=False, remember=True):
+
+        for sSpace, sLibName in self._iterConfigLibraries():
+            drcLib = self.getLibrary(sSpace, sLibName, dbNode=dbNode, weak=weak,
+                                     remember=remember)
+            if drcLib:
+                yield drcLib
 
     def makeCurrent(self):
 
@@ -281,7 +284,7 @@ class DamProject(object):
     def getShot(self, sShotName):
         return DamShot(self, name=sShotName)
 
-    def getLibrary(self, sSpace, sLibName, dbNode=True):
+    def getLibrary(self, sSpace, sLibName, dbNode=True, weak=False, remember=True):
         logMsg(log='all')
 
         self._assertSpaceAndLibName(sSpace, sLibName)
@@ -291,12 +294,18 @@ class DamProject(object):
 
         if not drcLib:
             sLibPath = self.getPath(sSpace, sLibName)
+            drcLib = self.__libClass(sLibName, sLibPath, sSpace,
+                                     project=self, dbNode=dbNode,
+                                     remember=remember)
+            if weak:
+                return drcLib
+
             if osp.isdir(sLibPath):
-                drcLib = self.__libClass(sLibName, sLibPath, sSpace,
-                                         project=self, dbNode=dbNode)
+                return drcLib
             else:
                 logMsg("No such '{}': '{}'.".format(sFullLibName, sLibPath),
                        warning=True)
+                return None
 
         return drcLib
 
@@ -438,9 +447,15 @@ class DamProject(object):
 
         return True
 
+    def rcFileFromPath(self, sFilePath, space="", library=None, fail=False, **kwargs):
+        return self.entryFromPath(sFilePath, space=space, library=library,
+                                  fail=fail, isFile=True, **kwargs)
+
     def entryFromPath(self, sEntryPath, space="", library=None, fail=False, **kwargs):
 
         bWarn = kwargs.pop("warn", True)
+        bFile = kwargs.pop("isFile", False)
+        bWeak = kwargs.pop("weak", False)
 
         if library:
             drcLib = library
@@ -458,7 +473,14 @@ class DamProject(object):
                     return None
 
         try:
+            if bFile:
+                rcFile = drcLib._weakFile(sEntryPath, **kwargs)
+                if bWeak:
+                    return rcFile
+                return rcFile if rcFile.isFile() else None
+
             return drcLib.getEntry(sEntryPath, **kwargs)
+
         except Exception as e:
             if fail:
                 raise

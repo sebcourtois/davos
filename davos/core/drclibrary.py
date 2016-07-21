@@ -285,9 +285,9 @@ class DrcLibrary(DrcDir):
         else:
             cacheDict[libCacheKey] = self
 
-    def _forget(self, parent=None):
+    def _forget(self, parent=None, **kwargs):
 
-        DrcEntry._forget(self, parent)
+        DrcEntry._forget(self, parent, **kwargs)
 
         libCacheKey = self.fullName
         cacheDict = self.project.loadedLibraries

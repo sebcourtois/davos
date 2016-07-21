@@ -115,15 +115,19 @@ class DrcEntry(DrcMetaObject):
 
         #print self, self._dbnode.logData() if self._dbnode else "Rien du tout"
         if not bRefreshing:
-            self._remember()
+            if kwargs.get("remember", True):
+                self._remember()
 
         fileInfo.setCaching(False)
 
     def parentDir(self, weak=True):
-        if weak:
-            return self.library._weakDir(self.relDirPath(), dbNode=False)
-        else:
-            return self.library.getEntry(self.relDirPath(), dbNode=False)
+        try:
+            if weak:
+                return self.library._weakDir(self.relDirPath(), dbNode=False)
+            else:
+                return self.library.getEntry(self.relDirPath(), dbNode=False)
+        except AssertionError:
+            return None
 
     #@timer
     def refresh(self, **kwargs):

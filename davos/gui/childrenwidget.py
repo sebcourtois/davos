@@ -61,6 +61,7 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         self.setupUi(self)
 
         self.currentPathDirs = []
+        self.pathHistoryLoaded = False
 
         slider = self.rowHeightSlider
         slider.setMinimum(16)
@@ -313,6 +314,9 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
 
     def savePathHistoryToPrefs(self):
 
+        if not self.pathHistoryLoaded:
+            return False
+
         pathSelector = self.pathSelector
 
         count = pathSelector.count()
@@ -321,6 +325,8 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
             sPathList[i] = pathSelector.itemData(i)
 
         setPref("file_browser|path_history", sPathList)
+
+        return True
 
     def onSliderReleased(self):
         self.childrenView.resizeColumnToContents(0)

@@ -136,6 +136,7 @@ class AssetBrowserWidget(QtGui.QWidget, Ui_AssetBrowserWidget):
 
         pathSelector.setCurrentIndex(-1)
         #pathSelector.setEditText(p)
+        self.treeWidget.childrenWidget.pathHistoryLoaded = True
 
 #    def __del__(self):
 #        print "__del__", self.objectName()

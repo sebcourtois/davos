@@ -11,6 +11,12 @@ from pytd.util.sysutils import chunkate, toStr
 
 class DummyDbCon(object):
 
+    def __init__(self, url) :
+        #self.cj = cookielib.LWPCookieJar()
+        self.serverURL = url
+        self.token = None
+        self.headers = {}
+
     def create(self, keys):
         logMsg(u"{}({})".format('dummy: create', keys), log='debug')
         return {}
@@ -38,6 +44,9 @@ class DummyDbCon(object):
     def search_one(self, sQuery):
         logMsg(u"{}({})".format('dummy: search_one', sQuery), log='debug')
         return {}
+
+    def verify(self):
+        return True
 
 class DrcDb(object):
 

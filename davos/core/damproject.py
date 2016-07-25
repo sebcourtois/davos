@@ -5,6 +5,8 @@ import sys
 import re
 from fnmatch import fnmatch
 
+from requests.exceptions import ConnectionError
+
 from pytd.util.pyconfparser import PyConfParser
 from pytd.util.logutils import logMsg
 from pytd.util.fsutils import pathJoin, pathResolve, pathNorm, normCase
@@ -1408,10 +1410,12 @@ class DamProject(object):
     def __initDamas(self):
 
         sDamasServerAddr = self.getVar("project", "damas_server_addr", "")
-        if not sDamasServerAddr:
 
-            from .dbtypes import DummyDbCon
-            self._damasdb = DummyDbCon()
+        from .dbtypes import DummyDbCon
+        damasdb = DummyDbCon(sDamasServerAddr)
+
+        if not sDamasServerAddr:
+            self._damasdb = damasdb
             return
 
         if inDevMode():
@@ -1420,7 +1424,12 @@ class DamProject(object):
             print "connecting to damas..."
 
         import damas
-        self._damasdb = damas.http_connection(sDamasServerAddr)
+        try:
+            damasdb = damas.http_connection(sDamasServerAddr)
+        except ConnectionError as e:
+            logMsg(toStr(e), warning=True)
+
+        self._damasdb = damasdb
 
     def __repr__(self):
 

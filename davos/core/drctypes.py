@@ -1171,7 +1171,7 @@ Current file {cmp} than latest version !
 
             #sMsg += "Probably saved/overwritten without being properly edited and published !\n"
 
-            if (not newerFix) or strict or not (sLatestOrig and bSameOrig):
+            if (not newerFix) or strict :#or not (sLatestOrig and bSameOrig):
                 raise AssertionError(sMsg + sFixMsg)
 
             elif newerFix:

@@ -1401,21 +1401,21 @@ class DamProject(object):
         if not sFullName:
             return
 
-        cls = importClass(sFullName, globals(), locals())
+        sgCls = importClass(sFullName, globals(), locals())
 
         print "connecting to shotgun..."
 
-        self._shotgundb = cls(self.name)
+        self._shotgundb = sgCls(self.name)
 
     def __initDamas(self):
 
         sDamasServerAddr = self.getVar("project", "damas_server_addr", "")
 
         from .dbtypes import DummyDbCon
-        damasdb = DummyDbCon(sDamasServerAddr)
+        dummydb = DummyDbCon(sDamasServerAddr)
 
         if not sDamasServerAddr:
-            self._damasdb = damasdb
+            self._damasdb = dummydb
             return
 
         if inDevMode():
@@ -1424,12 +1424,15 @@ class DamProject(object):
             print "connecting to damas..."
 
         import damas
-        try:
-            damasdb = damas.http_connection(sDamasServerAddr)
-        except ConnectionError as e:
-            logMsg(toStr(e), warning=True)
+        damasdb = damas.http_connection(sDamasServerAddr)
 
-        self._damasdb = damasdb
+        try:
+            damasdb.verify()
+        except IOError as e:
+            logMsg(toStr(e), warning=True)
+            self._damasdb = dummydb
+        else:
+            self._damasdb = damasdb
 
     def __repr__(self):
 

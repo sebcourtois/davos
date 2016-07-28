@@ -937,7 +937,7 @@ class DamProject(object):
         if not shotgundb:
             return None
 
-        filters = [['project', 'is', {'type':'Project', 'id':shotgundb._getProjectId()}],
+        filters = [['project', 'is', shotgundb.getProjectInfo()],
                    ['sg_source_file', 'is', versionFile.envPath()]]
 
         fields = ['code', 'sg_current_release_version', 'sg_task', 'sg_source_file',
@@ -954,7 +954,7 @@ class DamProject(object):
             assert rcEntry.isPublic(), "Given file must be public."
             #assert not rcEntry.isVersionFile(), "Given file must not be a version."
 
-        filters = [['project', 'is', {'type':'Project', 'id':shotgundb._getProjectId()}],
+        filters = [['project', 'is', shotgundb.getProjectInfo()],
                    ]
 
         if sgEntity is not None:
@@ -1183,7 +1183,7 @@ class DamProject(object):
 
             sSectionList.extend(confobj.getVar(sSection, "aliases", ()))
 
-        filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
+        filters = [["project", "is", shotgundb.getProjectInfo()],
                    ["sg_asset_type", "in", sSectionList]
                    ]
 
@@ -1209,7 +1209,7 @@ class DamProject(object):
         shotgundb = self._shotgundb
         sg = shotgundb.sg
 
-        filters = [["project", "is", {"type":"Project", "id":shotgundb._getProjectId()}],
+        filters = [["project", "is", shotgundb.getProjectInfo()],
                    ["sg_sequence", "is_not", None],
                    ]
 

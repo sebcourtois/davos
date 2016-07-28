@@ -2337,7 +2337,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
     def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
 
-        bRefresh = kwargs.get("refresh")
+        bRefresh = kwargs.get("refresh", True)
 
         drcEntry = None
         if not in_sRuleList:

@@ -116,6 +116,7 @@ DrcEntryProperties = (
     'accessor':'_dbnode',
     'reader':'getField(sync_rules)',
     'writer':'setField(sync_rules)',
+    'setter': 'setSyncRules',
     'lazy':True,
     'copyable':True,
     'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,

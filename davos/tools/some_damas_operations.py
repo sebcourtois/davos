@@ -132,7 +132,7 @@ def addMissingSyncFlags(proj):
 
     proj.getLibrary("public", "shot_lib").loadChildDbNodes("file:/sq.+_ref.mov$/i")
 
-    data = proj._evalSyncRules(["dmn_paris", "online", "dream_wall", "pipangai"])
+    data = proj._evalSyncRules(["online", "dmn_paris", "dream_wall", "pipangai"])
     for sgShot in proj.listAllSgShots():
 
         shot = proj.getShot(sgShot["code"])

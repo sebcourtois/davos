@@ -7,7 +7,7 @@ from fnmatch import fnmatch
 import shutil
 import errno
 from itertools import islice, groupby
-from pprint import pprint
+from pprint import pprint, pformat
 
 from PySide.QtCore import QDir
 
@@ -552,26 +552,57 @@ class DrcEntry(DrcMetaObject):
     def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
 
         bRefresh = kwargs.pop("refresh", True)
-        bDryRun = kwargs.get("dryRun", False)
         subDirList = kwargs.pop("onSubDirs", None)
+        bDryRun = kwargs.pop("dryRun", False)
+        bPrompt = kwargs.pop("prompt", False)
 
-        drcEntry = None
+        ruledEntry = None
         if not in_sRuleList:
-            sRuleList, drcEntry = self.inheritedSyncRules()
+            if not subDirList:
+                sRuleList, ruledEntry = self.inheritedSyncRules()
         else:
             sRuleList = in_sRuleList
 
-        if applyRules:
-            syncData = self._evalSyncRules(sRuleList)
-            print "propagating rules from", self.absPath()
-            pprint(syncData)
-            if drcEntry:
-                print '...inherited from', drcEntry
-
-            sOnlyPaths = list(rcDir.absPath() for rcDir in subDirList)
-            sAbsPathList, dbNodeDct = self._beginApplySyncData(onlyFor=sOnlyPaths)
-
         rcEntryList = subDirList if subDirList else [self]
+
+        sAbsPathList = []
+        dbNodeDct = {}
+
+        if applyRules:
+
+            syncData = self._evalSyncRules(sRuleList)
+            sMsg = "propagating sync flags:\n\n"
+            sMsg += pformat(syncData, indent=0).strip().lstrip("{").rstrip("}")
+            if ruledEntry:
+                sMsg += "\n\n" + "inherited from", ruledEntry.relPath()
+
+            if bPrompt:
+                sRes = confirmDialog(title='CONTINUE...',
+                                     message=sMsg + " ?",
+                                     button=['Continue', 'Cancel'],
+                                     defaultButton='Cancel',
+                                     cancelButton='Cancel',
+                                     dismissString='Cancel',
+                                     icon="question")
+                if sRes == "Cancel":
+                    logMsg("Canceled !", warning=True)
+                    return True
+
+            sMsg = "\n" + sMsg.replace("\n\n", "\n") + "\n"
+            logMsg(sMsg)
+
+            count = len(rcEntryList)
+            for i, rcEntry in enumerate(rcEntryList):
+
+                print "scanning {}/{} directory: {}".format(i + 1, count, rcEntry.absPath())
+
+                sAbsPathIter = rcEntry._beginApplySyncData()
+                sAbsPathList.extend(sAbsPathIter)
+
+            for rcEntry in rcEntryList:
+                dbNodeDct.update(rcEntry.listChildDbNodes(recursive=True,
+                                                          asDict=True,
+                                                          keyField="file"))
 
         for rcEntry in rcEntryList:
             # set sync rules before actually applying sync data on each child nodes
@@ -583,12 +614,15 @@ class DrcEntry(DrcMetaObject):
                     return False
 
         if applyRules:
-            self.__applySyncData(syncData, sAbsPathList, dbNodeDct, **kwargs)
+            self.__applySyncData(syncData, sAbsPathList, dbNodeDct, dryRun=bDryRun, **kwargs)
 
         return True
 
-    def __applySyncData(self, syncData, sAbsPathList, dbNodeDct, updateOnly=False,
-                        dryRun=False, logProcess=False):
+    def __applySyncData(self, syncData, sAbsPathList, dbNodeDct, **kwargs):
+
+        bUpdOnly = kwargs.pop("updateOnly", False)
+        bDryRun = kwargs.pop("dryRun", True)
+        bLog = kwargs.pop("logProcess", False)
 
         library = self.library
         proj = library.project
@@ -605,7 +639,7 @@ class DrcEntry(DrcMetaObject):
         numPaths = len(sAbsPathList)
         for i, sAbsPath in enumerate(sAbsPathList):
 
-            if logProcess:
+            if bLog:
                 print "checking {}/{}: {}".format(i + 1, numPaths, sAbsPath)
 
             drcFile = library.getEntry(sAbsPath, dbNode=False)
@@ -618,7 +652,7 @@ class DrcEntry(DrcMetaObject):
                 bCached = False
 
             if not dbnode:
-                if not updateOnly:
+                if not bUpdOnly:
                     initData = drcFile.getDbNodeInitData(data=prunedData,
                                                          syncRules=False)
                     dbCreateList.append(initData)
@@ -649,19 +683,19 @@ class DrcEntry(DrcMetaObject):
             dbUpdateList.extend((next(g) for _, g in grpIter))
             numUpdate = len(dbUpdateList)
 
-            if not dryRun:
+            if not bDryRun:
                 proj._db.updateNodes(dbUpdateList, syncData)
 
-            sSep = "\n" + ("updated     "  if not dryRun else "will update ")
+            sSep = "\n" + ("updated     "  if not bDryRun else "will update ")
             print sSep + sSep.join(n.file for n in dbUpdateList)
 
         numCreate = len(dbCreateList)
         if numCreate:
 
-            if not dryRun:
+            if not bDryRun:
                 dbCreateList = proj._db.createNodes(dbCreateList)
 
-            sSep = "\n" + ("created     "  if not dryRun else "will create ")
+            sSep = "\n" + ("created     "  if not bDryRun else "will create ")
             print sSep + sSep.join((x["file"] if isinstance(x, dict) else x.file)
                                         for x in dbCreateList)
 
@@ -669,16 +703,16 @@ class DrcEntry(DrcMetaObject):
 
         return {"db_create":dbCreateList, "db_update":dbUpdateList}
 
-    def _beginApplySyncData(self, onlyFor=None, ignoreVersions=True):
+    def _beginApplySyncData(self, ignoreVersions=True, ruledNodes=None):
 
         sExcludePaths = []
-        sDirPathList = onlyFor if onlyFor else (self.absPath(),)
-
         library = self.library
 
-        sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(library.dbPath())
-        ruledNodes = library._db.findNodes(sQuery)
-        print len(ruledNodes), sQuery
+        if not ruledNodes:
+            sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(self.dbPath())
+            ruledNodes = library._db.findNodes(sQuery)
+            #print len(ruledNodes), sQuery
+
         if ruledNodes:
             for n in ruledNodes:
                 sExcludePaths.append(normCase(library.dbToAbsPath(n.file)))
@@ -709,44 +743,15 @@ class DrcEntry(DrcMetaObject):
 
             return ignoredNames
 
-        sAbsPathList = []
-        numDirs = len(sDirPathList)
-        for i, sDirPath in enumerate(sDirPathList):
-            print "scanning {}/{} dirs: {}".format(i + 1, numDirs, sDirPath)
-            pathIter = iterPaths(sDirPath,
-                                 ignoreFiles=ignorePaths,
-                                 ignoreDirs=ignorePaths,
-                                 dirs=False)
+        sAbsPathIter = iterPaths(self.absPath(),
+                             ignoreFiles=ignorePaths,
+                             ignoreDirs=ignorePaths,
+                             dirs=False)
 
-            sAbsPathList.extend(pathIter)
-
-        dbNodeDct = self.listChildDbNodes(recursive=True, asDict=True, keyField="file")
-
-        return sAbsPathList, dbNodeDct
+        return sAbsPathIter
 
     def _evalSyncRules(self, in_sRuleList):
-
-        sAllSites = set(self.library.project.listAllSites())
-
-        sRuleList = in_sRuleList
-        if len(sRuleList) == 1:
-            sRule = sRuleList[0]
-            if sRule == "all_sites":
-                sRuleList = sAllSites
-            elif sRule == "no_sync":
-                sRuleList = []
-            elif sRule not in sAllSites:
-                raise ValueError("Invalid rule: '{}'".format(sRule))
-
-        sSiteList = set(sRuleList)
-        if sSiteList:
-            sBadSites = sSiteList - sAllSites
-            if sBadSites:
-                raise ValueError("Unknown sites: {}".format(",".join(sBadSites)))
-
-        syncData = dict((s, "1" if s in sSiteList else None) for s in sAllSites)
-
-        return syncData
+        return self.library.project._evalSyncRules(in_sRuleList)
 
     def inheritedSyncRules(self):
 
@@ -769,7 +774,7 @@ class DrcEntry(DrcMetaObject):
         drcEntry = None
         sDbPath = sCurrDbPath
         #sLibDbPath = library.dbPath()
-        while (sCurrDbPath != '/'):
+        while (sDbPath != '/'):
 
             sDbPath = addEndSlash(osp.dirname(pathNorm(sDbPath)))
 
@@ -1026,7 +1031,10 @@ class DrcFile(DrcEntry):
     def versionFromName(self):
         return versionFromName(self.name)
 
-    def openIt(self, prompt=False):
+    def openIt(self, prompt=False, refresh=True):
+
+        if self._askedToRefresh(refresh):
+            self.refresh(simple=True)
 
         p = self.absPath()
         sExt = osp.splitext(p)[1]
@@ -2383,17 +2391,18 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         bRefresh = kwargs.get("refresh", True)
 
-        drcEntry = None
+        ruledEntry = None
         if not in_sRuleList:
-            sRuleList, drcEntry = self.inheritedSyncRules()
+            sRuleList, ruledEntry = self.inheritedSyncRules()
         else:
             sRuleList = in_sRuleList
 
         if applyRules:
             syncData = self._evalSyncRules(sRuleList)
-            print self, "applies", syncData, "..."
-            if drcEntry:
-                print '    ...inherited from', drcEntry
+            print self.relPath(), "will propagate sync flags:"
+            pprint(syncData)
+            if ruledEntry:
+                print '...inherited from', ruledEntry
 
         # set sync rules before actually applying sync data on each child nodes
         if self._askedToRefresh(bRefresh):

@@ -7,6 +7,7 @@ from fnmatch import fnmatch
 import shutil
 import errno
 from itertools import islice, groupby
+from pprint import pprint
 
 from PySide.QtCore import QDir
 
@@ -460,10 +461,10 @@ class DrcEntry(DrcMetaObject):
     def childDbNodesQuery(self, sQuery="", recursive=False, noVersions=False):
 
         if recursive:
-            if not noVersions:
-                sBaseQuery = u"file:/^{}.+/i"
-            else:
+            if noVersions:
                 sBaseQuery = u"file:/^{}(.(?!-v\d{{3}}))*$/i".replace(u'?', u'%3F')
+            else:
+                sBaseQuery = u"file:/^{}.+/i"
         else:
             sBaseQuery = u"file:/^{}[^/]+[/]*$/i"
 
@@ -550,7 +551,9 @@ class DrcEntry(DrcMetaObject):
 
     def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
 
-        bRefresh = kwargs.get("refresh")
+        bRefresh = kwargs.pop("refresh", True)
+        bDryRun = kwargs.get("dryRun", False)
+        subDirList = kwargs.pop("onSubDirs", None)
 
         drcEntry = None
         if not in_sRuleList:
@@ -560,66 +563,81 @@ class DrcEntry(DrcMetaObject):
 
         if applyRules:
             syncData = self._evalSyncRules(sRuleList)
-            print self.relPath(), "applies", syncData, "..."
+            print "propagating rules from", self.absPath()
+            pprint(syncData)
             if drcEntry:
-                print '    ...inherited from', drcEntry
+                print '...inherited from', drcEntry
 
-            sAbsPathIter, dbNodeDct = self._beginApplySyncData()
+            sOnlyPaths = list(rcDir.absPath() for rcDir in subDirList)
+            sAbsPathList, dbNodeDct = self._beginApplySyncData(onlyFor=sOnlyPaths)
 
-        # set sync rules before actually applying sync data on each child nodes
-        if self._askedToRefresh(bRefresh):
-            self.refresh(simple=True)
+        rcEntryList = subDirList if subDirList else [self]
 
-        if self.getPrpty("syncRules") != in_sRuleList:
-            if not self._setPrpty("syncRules", in_sRuleList):
-                return False
+        for rcEntry in rcEntryList:
+            # set sync rules before actually applying sync data on each child nodes
+            if rcEntry._askedToRefresh(bRefresh):
+                rcEntry.refresh(simple=True)
+
+            if (not bDryRun) and rcEntry.getPrpty("syncRules") != in_sRuleList:
+                if not rcEntry._setPrpty("syncRules", in_sRuleList):
+                    return False
 
         if applyRules:
-            self.__applySyncData(syncData, sAbsPathIter, dbNodeDct)
+            self.__applySyncData(syncData, sAbsPathList, dbNodeDct, **kwargs)
 
         return True
 
-    def __applySyncData(self, syncData, sAbsPathIter, dbNodeDct):
+    def __applySyncData(self, syncData, sAbsPathList, dbNodeDct, updateOnly=False,
+                        dryRun=False, logProcess=False):
 
         library = self.library
         proj = library.project
+
+        sAllSites = proj.listAllSites()
 
         prunedData = dict((k, v) for k, v in syncData.iteritems() if v is not None)
 
         #print "Applying sync data:", syncData
 
-        numCreated = 0
-        toUpdateNodes = []
+        dbUpdateList = []
+        dbCreateList = []
         #drcFileList = []
-        for sAbsPath in sAbsPathIter:
+        numPaths = len(sAbsPathList)
+        for i, sAbsPath in enumerate(sAbsPathList):
+
+            if logProcess:
+                print "checking {}/{}: {}".format(i + 1, numPaths, sAbsPath)
 
             drcFile = library.getEntry(sAbsPath, dbNode=False)
             sDbPath = drcFile.dbPath()
 
             bCached = True
-            dbNode = drcFile.loadDbNode(fromDb=False)
-            if not dbNode:
-                dbNode = dbNodeDct.get(sDbPath)
+            dbnode = drcFile.loadDbNode(fromDb=False)
+            if not dbnode:
+                dbnode = dbNodeDct.get(sDbPath)
                 bCached = False
 
-            if not dbNode:
-                dbNode, _ = drcFile.createDbNode(data=prunedData,
-                                                 check=False,
-                                                 syncRules=False)
-                numCreated += 1
-                print "created    ", sDbPath
+            if not dbnode:
+                if not updateOnly:
+                    initData = drcFile.getDbNodeInitData(data=prunedData,
+                                                         syncRules=False)
+                    dbCreateList.append(initData)
             else:
-                toUpdateNodes.append(dbNode)
+                currSyncData = dbnode.getData(*sAllSites)
+                currSyncData = dict((k, v) for k, v in currSyncData.iteritems()
+                                    if v is not None)
+                if currSyncData != prunedData:
+                    dbUpdateList.append(dbnode)
 
-            if not bCached:
-                drcFile._cacheDbNode(dbNode, refresh=False)
+            if dbnode and (not bCached):
+                drcFile._cacheDbNode(dbnode, refresh=False)
 
             #drcFileList.append(drcFile)
             #print dbNode.dataRepr()
 
-        numUpdNodes = len(toUpdateNodes)
-        if numUpdNodes:
-            sIdList = tuple(n.id_ for n in toUpdateNodes)
+        numUpdate = len(dbUpdateList)
+        if numUpdate:
+            sIdList = tuple(n.id_ for n in dbUpdateList)
 
             # for each head file, its latest version needs to be updated too
             sortKey = lambda n: n._data["#parent"] + "_" + n.name
@@ -627,47 +645,62 @@ class DrcEntry(DrcMetaObject):
                           if ("#parent" in n._data) and (n._data["#parent"] in sIdList))
             dbVersList = sorted(dbVersIter, key=sortKey, reverse=True)
             grpIter = groupby(dbVersList, key=lambda n: n._data["#parent"])
-            toUpdateNodes.extend((next(g) for _, g in grpIter))
-            numUpdNodes = len(toUpdateNodes)
 
-            proj._db.updateNodes(toUpdateNodes, syncData)
+            dbUpdateList.extend((next(g) for _, g in grpIter))
+            numUpdate = len(dbUpdateList)
 
-            sSep = "\nupdated    "
-            print sSep + sSep.join(n.file for n in toUpdateNodes)
+            if not dryRun:
+                proj._db.updateNodes(dbUpdateList, syncData)
 
-        print "- created: {} - updated: {} -".format(numCreated, numUpdNodes)
+            sSep = "\n" + ("updated     "  if not dryRun else "will update ")
+            print sSep + sSep.join(n.file for n in dbUpdateList)
 
-    def _beginApplySyncData(self, ignoreVersions=True):
+        numCreate = len(dbCreateList)
+        if numCreate:
+
+            if not dryRun:
+                dbCreateList = proj._db.createNodes(dbCreateList)
+
+            sSep = "\n" + ("created     "  if not dryRun else "will create ")
+            print sSep + sSep.join((x["file"] if isinstance(x, dict) else x.file)
+                                        for x in dbCreateList)
+
+        print "- created: {} - updated: {} -".format(numCreate, numUpdate)
+
+        return {"db_create":dbCreateList, "db_update":dbUpdateList}
+
+    def _beginApplySyncData(self, onlyFor=None, ignoreVersions=True):
 
         sExcludePaths = []
+        sDirPathList = onlyFor if onlyFor else (self.absPath(),)
 
         library = self.library
 
-        ruledNodes = self.listChildDbNodes("sync_rules:/.+/", recursive=True)
+        sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(library.dbPath())
+        ruledNodes = library._db.findNodes(sQuery)
+        print len(ruledNodes), sQuery
         if ruledNodes:
             for n in ruledNodes:
-                ruledEntry = library.entryFromDbPath(n.file, dbNode=False)
-                if not ruledEntry:
-                    continue
-
-                sExcludePaths.append(normCase(ruledEntry.absPath()))
+                sExcludePaths.append(normCase(library.dbToAbsPath(n.file)))
 
         def ignorePaths(sDirPath, sNameList):
 
-            if ignoreVersions and osp.basename(normCase(sDirPath)) == "_version":
+            sNormDirPath = normCase(sDirPath)
+
+            if ignoreVersions and osp.basename(sNormDirPath) == "_version":
                 return sNameList[:]
 
             ignoredNames = []
             for sName in sNameList:
 
-                bFnMatched = False
-                for sPat in ("*.db", ".*"):
-                    if fnmatch(sName, sPat):
+                bPatrnMatched = False
+                for sPatrn in ("*.db", ".*"):
+                    if fnmatch(sName, sPatrn):
                         ignoredNames.append(sName)
-                        bFnMatched = True
+                        bPatrnMatched = True
                         break
 
-                if bFnMatched:
+                if bPatrnMatched:
                     continue
 
                 p = normCase(pathJoin(sDirPath, sName))
@@ -676,14 +709,20 @@ class DrcEntry(DrcMetaObject):
 
             return ignoredNames
 
-        sAbsPathIter = iterPaths(self.absPath(),
+        sAbsPathList = []
+        numDirs = len(sDirPathList)
+        for i, sDirPath in enumerate(sDirPathList):
+            print "scanning {}/{} dirs: {}".format(i + 1, numDirs, sDirPath)
+            pathIter = iterPaths(sDirPath,
                                  ignoreFiles=ignorePaths,
                                  ignoreDirs=ignorePaths,
                                  dirs=False)
 
+            sAbsPathList.extend(pathIter)
+
         dbNodeDct = self.listChildDbNodes(recursive=True, asDict=True, keyField="file")
 
-        return sAbsPathIter, dbNodeDct
+        return sAbsPathList, dbNodeDct
 
     def _evalSyncRules(self, in_sRuleList):
 
@@ -713,23 +752,28 @@ class DrcEntry(DrcMetaObject):
 
         library = self.library
 
-        sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(library.dbPath())
-        ruleNodeDct = library._db.findNodes(sQuery, asDict=True, keyField="file")
-#        ruleNodeDct = library.listChildDbNodes("sync_rules:/.+/", recursive=True,
-#                                               asDict=True, keyField="file")
+        sCurrDbPath = self.dbPath()
+        sDirList = pathSplitDirs(sCurrDbPath)
+        sParentDirList = tuple(addEndSlash(pathJoin(*sDirList[:i + 1]))
+                                    for i in xrange(len(sDirList) - 1))
+
+        query = {"file":{"$in":sParentDirList},
+                 "sync_rules":{"$exists":True, "$ne":""}}
+        ruledNodeDct = library._db.findNodes(query, asDict=True, keyField="file")
+
         libNode = library.loadDbNode()
         if libNode:
-            ruleNodeDct[libNode.file] = libNode
+            ruledNodeDct[libNode.file] = libNode
 
         sRuleList = []
         drcEntry = None
-        sDbPath = self.dbPath()
+        sDbPath = sCurrDbPath
         #sLibDbPath = library.dbPath()
-        while (sDbPath != '/'):
+        while (sCurrDbPath != '/'):
 
             sDbPath = addEndSlash(osp.dirname(pathNorm(sDbPath)))
 
-            dbNode = ruleNodeDct.get(sDbPath)
+            dbNode = ruledNodeDct.get(sDbPath)
             if dbNode:
                 sRuleList = dbNode.getField("sync_rules")
                 if sRuleList:
@@ -871,8 +915,8 @@ class DrcEntry(DrcMetaObject):
 class DrcDir(DrcEntry):
 
     classUiPriority = 1
-    if not inDevMode():
-        classLabel = "Dir"
+#    if not inDevMode():
+#        classLabel = "Dir"
 
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
         super(DrcDir, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
@@ -954,8 +998,8 @@ class DrcDir(DrcEntry):
 class DrcFile(DrcEntry):
 
     classUiPriority = 2
-    if not inDevMode():
-        classLabel = "File"
+#    if not inDevMode():
+#        classLabel = "File"
 
     propertiesDctItems = DrcFileProperties
     propertiesDct = dict(propertiesDctItems)

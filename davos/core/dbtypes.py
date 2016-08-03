@@ -75,31 +75,44 @@ class DrcDb(object):
 
         return DbNode(self, rec)
 
+    def createNodes(self, dataList):
+
+        recs = self._dbconn.create(dataList)
+        if not recs:
+            raise DbCreateError("Failed to create {} nodes".format(len(dataList)))
+
+        nodes = len(recs) * [None]
+        for i, r in enumerate(recs):
+            nodes[i] = DbNode(self, r)
+
+        return nodes
+
     def findOne(self, sQuery):
 
         rec = self._dbconn.search_one(sQuery)
         return DbNode(self, rec) if rec else None
 
-    def findNodes(self, sQuery, **kwargs):
-        logMsg(sQuery, log='all')
+    def findNodes(self, query, **kwargs):
+        logMsg(query, log='all')
 
-        bDict = kwargs.get("asDict", False)
-        sKeyField = kwargs.get("keyField", "")
+        bDict = kwargs.pop("asDict", False)
+        sKeyField = kwargs.pop("keyField", "")
+        bReturnIds = kwargs.pop("returnIds", False)
 
         if bDict and (not sKeyField):
             raise ValueError("To be able to return as dict, please provide a 'keyField'!")
 
-        dbNodeList = self.__searchNodes(sQuery, returnIds=kwargs.get("returnIds", False))
+        dbNodeList = self.__searchNodes(query, returnIds=bReturnIds, **kwargs)
 
         if bDict:
             return dict((n.getField(sKeyField), n) for n in dbNodeList) if dbNodeList else {}
 
         return dbNodeList
 
-    def __searchNodes(self, sQuery, returnIds=False):
-        logMsg(sQuery, log='all')
+    def __searchNodes(self, query, returnIds=False, **kwargs):
+        logMsg(query, log='all')
 
-        ids = self._search(sQuery)
+        ids = self._search(query, **kwargs)
         #print len(ids)
         if not ids:
             return []
@@ -118,9 +131,9 @@ class DrcDb(object):
 
         return nodeList
 
-    def findRaw(self, sQuery):
+    def findRaw(self, query):
 
-        ids = self._search(sQuery)
+        ids = self._search(query)
         if not ids:
             return []
 
@@ -148,16 +161,22 @@ class DrcDb(object):
 
             node.loadData(rec)
 
-    def _search(self, sQuery, authOnFail=True):
-        logMsg(sQuery, log='all')
+    def _search(self, query, authOnFail=True, **kwargs):
+        logMsg(query, log='all')
 
         dbconn = self._dbconn
 
-        ids = dbconn.search(sQuery)
+        if isinstance(query, basestring):
+            ids = dbconn.search(query)
+        elif isinstance(query, dict):
+            ids = dbconn.search_mongo(query, **kwargs)
+        else:
+            raise TypeError("Invalid query: '{}'".format(query))
+
         if ids is None:
 
             if not authOnFail:
-                raise DbSearchError('Failed to search: "{}"'.format(sQuery))
+                raise DbSearchError('Failed to search: "{}"'.format(query))
 
             bAuthOk = dbconn.verify()
             if not bAuthOk:
@@ -166,7 +185,7 @@ class DrcDb(object):
                 except Exception, e:
                     logMsg(toStr(e), warning=True)
 
-            return self._search(sQuery, authOnFail=False)
+            return self._search(query, authOnFail=False, **kwargs)
 
         return ids
 

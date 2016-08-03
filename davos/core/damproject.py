@@ -5,8 +5,6 @@ import sys
 import re
 from fnmatch import fnmatch
 
-from requests.exceptions import ConnectionError
-
 from pytd.util.pyconfparser import PyConfParser
 from pytd.util.logutils import logMsg
 from pytd.util.fsutils import pathJoin, pathResolve, pathNorm, normCase
@@ -238,8 +236,8 @@ class DamProject(object):
 
     def iterLibraries(self, dbNode=True, weak=False, remember=True):
 
-        for sSpace, sLibName in self._iterConfigLibraries():
-            drcLib = self.getLibrary(sSpace, sLibName, dbNode=dbNode, weak=weak,
+        for sSpace, sLibSection in self._iterLibrariesSpaceAndSection():
+            drcLib = self.getLibrary(sSpace, sLibSection, dbNode=dbNode, weak=weak,
                                      remember=remember)
             if drcLib:
                 yield drcLib
@@ -268,12 +266,12 @@ class DamProject(object):
                        conflict="replace")
 
         sConflict = "replace" if force else "keep"
-        for sSpace, sLibName in self._iterConfigLibraries():
+        for sSpace, sLibSection in self._iterLibrariesSpaceAndSection(space="public"):
 
-            sEnvVars = self.getVar(sLibName, sSpace + "_path_envars", default=())
+            sEnvVars = self.getVar(sLibSection, sSpace + "_" + "path_envars", default=())
 
             for sVar in sEnvVars:
-                updEnv(sVar, self.getPath(sSpace, sLibName, resEnvs=False),
+                updEnv(sVar, self.getPath(sSpace, sLibSection, resEnvs=False),
                        conflict=sConflict, usingFunc=envFunc)
 
         self.loadConfigModule()
@@ -286,19 +284,23 @@ class DamProject(object):
     def getShot(self, sShotName):
         return DamShot(self, name=sShotName)
 
-    def getLibrary(self, sSpace, sLibName, dbNode=True, weak=False, remember=True):
+    def getLibrary(self, sSpace, sLibSection, owner="", dbNode=True, weak=False, remember=True,
+                   tokens=None):
         logMsg(log='all')
 
-        self._assertSpaceAndLibName(sSpace, sLibName)
+        self._assertSpaceAndSection(sSpace, sLibSection)
 
-        sFullLibName = DrcLibrary.makeFullName(sSpace, sLibName)
+        sFullLibName = DrcLibrary.makeFullName(owner, sSpace, sLibSection)
         drcLib = self.loadedLibraries.get(sFullLibName, None)
 
         if not drcLib:
-            sLibPath = self.getPath(sSpace, sLibName)
-            drcLib = self.__libClass(sLibName, sLibPath, sSpace,
-                                     project=self, dbNode=dbNode,
-                                     remember=remember)
+            if tokens:
+                sLibPath = self.getPath(sSpace, sLibSection, resVars=False, tokens=tokens)
+            else:
+                sLibPath = self.getPath(sSpace, sLibSection)
+
+            drcLib = self.__libClass(sLibSection, sLibPath, sSpace, owner=owner,
+                                     project=self, dbNode=dbNode, remember=remember)
             if weak:
                 return drcLib
 
@@ -313,9 +315,13 @@ class DamProject(object):
 
     def getPath(self, sSpace, sSection, pathVar="", tokens=None, default="NoEntry", **kwargs):
 
+        bResVars = kwargs.get("resVars", True)
+        bResEnvs = kwargs.get("resEnvs", True)
+
         sRcPath = ""
         if sSpace:
-            sRcPath = self.getVar(sSection, sSpace + "_path", default=default)
+            sRcPath = self.getVar(sSection, sSpace + "_path", default=default,
+                                  resVars=bResVars)
             if not sRcPath:
                 return sRcPath
 
@@ -327,36 +333,35 @@ class DamProject(object):
                     return default
                 raise
 
-        if kwargs.get("resEnvs", True):
+        if bResEnvs:
             sRcPath = pathResolve(sRcPath)
 
-        if not kwargs.get("resVars", True):
-            return sRcPath
+        sFieldSet = set()
+        if bResVars:
+            # resolve vars from config
+            sFieldSet = set(findFmtFields(sRcPath))
+            if sFieldSet:
 
-        # resolve vars from config
-        sFieldSet = set(findFmtFields(sRcPath))
-        if sFieldSet:
+                confTokens = self.getVar(sSection, pathVar + "_tokens", default={})
+                sConfFieldSet = set(confTokens.iterkeys())
 
-            confTokens = self.getVar(sSection, pathVar + "_tokens", default={})
-            sConfFieldSet = set(confTokens.iterkeys())
+                for sField in sFieldSet:
 
-            for sField in sFieldSet:
+                    if sField in confTokens:
+                        continue
 
-                if sField in confTokens:
-                    continue
+                    value = self.getVar(sSection, sField, "")
+                    if value:
+                        sConfFieldSet.add(sField)
+                    else:
+                        value = '{' + sField + '}'
 
-                value = self.getVar(sSection, sField, "")
-                if value:
-                    sConfFieldSet.add(sField)
-                else:
-                    value = '{' + sField + '}'
+                    confTokens[sField] = value
 
-                confTokens[sField] = value
+                if confTokens:
+                    sRcPath = sRcPath.format(**confTokens)
 
-            if confTokens:
-                sRcPath = sRcPath.format(**confTokens)
-
-            sFieldSet -= sConfFieldSet
+                sFieldSet -= sConfFieldSet
 
         # resolve remaining vars from input tokens
         if tokens:
@@ -372,7 +377,7 @@ class DamProject(object):
 
             return sRcPath.format(**tokens)
 
-        return sRcPath
+        return pathNorm(sRcPath)
 
     def getVar(self, sSection, sVarName, default="NoEntry", **kwargs):
         return self._confobj.getVar(sSection, sVarName, default=default, **kwargs)
@@ -517,21 +522,32 @@ class DamProject(object):
 
         return None
 
-    def libraryFromPath(self, sEntryPath, space=""):
+    def libraryFromPath(self, sAbsPath, space="", anyUser=False):
 
-        p = pathNorm(sEntryPath)
+        sAbsPath = pathNorm(sAbsPath)
 
         if space:
-            drcLibIter = (l for l in self.loadedLibraries.itervalues()
+            rcLibIter = (l for l in self.loadedLibraries.itervalues()
                           if (l.space == space))
         else:
-            drcLibIter = self.loadedLibraries.itervalues()
+            rcLibIter = self.loadedLibraries.itervalues()
 
-        for drcLib in drcLibIter:
+        for rcLib in rcLibIter:
+            if rcLib.contains(sAbsPath):
+                return rcLib
 
-            if drcLib.contains(p):
-                return drcLib
+        if (space != "public") and anyUser:
 
+            for sSpace, sLibSection in self._iterLibrariesSpaceAndSection(space="private"):
+                
+                sRawLibPath = self.getPath(sSpace, sLibSection, resVars=False)
+                
+                parseRes = pathParse(sRawLibPath, sAbsPath)
+
+                if parseRes and parseRes.named:
+                    sOwner = parseRes.named["user_name"]
+                    return self.getLibrary(sSpace, sLibSection, owner=sOwner, tokens=parseRes.named,
+                                           dbNode=False, weak=True, remember=True)
         return None
 
     def entityFromPath(self, sRcPath, fail=False, library=None):
@@ -1027,7 +1043,7 @@ class DamProject(object):
                 if headFile:
                     storeFile(headFile)
 
-        self.dbNodesForResources(headFileList)
+        self.dbNodesFromEntries(headFileList)
 
 
         versFileList = drcFileList[:]
@@ -1046,7 +1062,7 @@ class DamProject(object):
             if versFile:
                 versFileList[i] = versFile
 
-        self.dbNodesForResources(versFileList)
+        self.dbNodesFromEntries(versFileList)
 
         headTrgtId = headFileList[0]._dbnode.id_
         versTrgtId = versFileList[0]._dbnode.id_
@@ -1096,12 +1112,12 @@ class DamProject(object):
 
         return targetIds
 
-    def dbNodesForResources(self, drcEntryList, load=True):
+    def dbNodesFromEntries(self, rcEntryList, load=True):
 
-        dbNodeList = len(drcEntryList) * [None]
+        dbNodeList = len(rcEntryList) * [None]
 
         entryDct = {}
-        for i, drcEntry in enumerate(drcEntryList):
+        for i, drcEntry in enumerate(rcEntryList):
             entryDct.setdefault(drcEntry.dbPath(), []).append((i, drcEntry))
 
 #        sQueryList = list("REGEX_^{}".format(p) for p in entryDct.iterkeys())
@@ -1276,10 +1292,10 @@ class DamProject(object):
 
         sSamePathDct = {}
 
-        for sSpace, sLibName in self._iterConfigLibraries():
+        for sSpace, sLibSection in self._iterLibrariesSpaceAndSection():
 
-            sLibFullName = DrcLibrary.makeFullName(sSpace, sLibName)
-            sLibPath = self.getPath(sSpace, sLibName)
+            sLibFullName = DrcLibrary.makeFullName(sSpace, sLibSection)
+            sLibPath = self.getPath(sSpace, sLibSection)
 
             sSamePathDct.setdefault(normCase(sLibPath), []).append(sLibFullName)
 
@@ -1355,15 +1371,15 @@ class DamProject(object):
     def getTemplateDir(self, sSection):
         return self.getPath("template", sSection, "template_dir", default="")
 
-    def _assertSpaceAndLibName(self, sSpace, sLibName):
+    def _assertSpaceAndSection(self, sSpace, sLibSection):
 
         if sSpace not in LIBRARY_SPACES:
             raise ValueError("No such space: '{}'. Expected: {}"
                             .format(sSpace, LIBRARY_SPACES))
 
-        if sLibName not in self.__confLibraries:
+        if sLibSection not in self.__confLibraries:
             msg = ("No such library: '{}'. \n\n\tKnown libraries: {}"
-                   .format(sLibName, self.__confLibraries))
+                   .format(sLibSection, self.__confLibraries))
             raise ValueError(msg)
 
     def assertMayaVersion(self, iCurMayaVersion):
@@ -1376,16 +1392,16 @@ class DamProject(object):
                     .format(self, iProjMayaVersion, iCurMayaVersion))
             raise EnvironmentError(sMsg)
 
-    def _iterConfigLibraries(self, space=LIBRARY_SPACES, fullName=False):
+    def _iterLibrariesSpaceAndSection(self, space=LIBRARY_SPACES, fullName=False):
 
         sSpaceList = argToTuple(space)
 
-        for sLibName in self.__confLibraries:
+        for sLibSection in self.__confLibraries:
             for sSpace in sSpaceList:
                 if fullName:
-                    yield DrcLibrary.makeFullName(sSpace, sLibName)
+                    yield DrcLibrary.makeFullName(sSpace, sLibSection)
                 else:
-                    yield (sSpace, sLibName)
+                    yield (sSpace, sLibSection)
 
     def _inSebMode(self):
 

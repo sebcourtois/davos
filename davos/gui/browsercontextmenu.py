@@ -311,20 +311,32 @@ class BrowserContextMenu(BaseContextMenu):
 
         pubFile.publishVersion(sSrcFilePath, autoLock=True)
 
-    def chooseRegularVersion(self, pubFile):
+    def chooseRegularVersion(self, curPubFile):
 
-        sExt = osp.splitext(pubFile.name)[1]
+        sExt = osp.splitext(curPubFile.name)[1]
         if not sExt:
-            raise ValueError('File has no extension: {}'.format(pubFile))
+            raise ValueError('File has no extension: {}'.format(curPubFile))
 
-        sStartDirPath = osp.dirname(pubFile.sourceFile)
-        if not osp.isdir(sStartDirPath):
-            sStartDirPath = pubFile.getPrivateDir(weak=True).absPath()
-        sStartDirPath = topmostFoundDir(sStartDirPath)
+        proj = curPubFile.library.project
+        curPrivDir = curPubFile.getPrivateDir(weak=True)
+        sChoiceDirPath = topmostFoundDir(curPrivDir.absPath())
+
+        sPrevSrcFilePath = curPubFile.sourceFile
+        if sPrevSrcFilePath:
+            sFoundDirPath = ""
+            prevSrcLib = proj.libraryFromPath(sPrevSrcFilePath, anyUser=True)
+            if not prevSrcLib:
+                sFoundDirPath = topmostFoundDir(sPrevSrcFilePath)
+            else:
+                curSrcLib = curPrivDir.library
+                if curSrcLib.owner == prevSrcLib.owner:
+                    sFoundDirPath = topmostFoundDir(sPrevSrcFilePath)
+            if sFoundDirPath:
+                sChoiceDirPath = sFoundDirPath
 
         sSrcFilePath, _ = QFileDialog.getOpenFileName(self.view,
                                                       "Select a file to publish...",
-                                                      sStartDirPath,
+                                                      sChoiceDirPath,
                                                       "File (*{})".format(sExt))
         return sSrcFilePath
 

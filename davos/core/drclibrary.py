@@ -27,15 +27,18 @@ class DrcLibrary(DrcDir):
     classFile = DrcFile
     classDir = DrcDir
 
-    def __init__(self, sLibName, sLibPath, sSpace="", project=None, **kwargs):
+    def __init__(self, sLibSection, sLibPath, sSpace="", project=None, **kwargs):
 
         self._cachedEntries = {}
         self._cachedDbNodes = {}
 
-        self.sectionName = sLibName
-        self.fullName = DrcLibrary.makeFullName(sSpace, sLibName)
+        sOwner = kwargs.pop("owner", "")
+
+        self.sectionName = sLibSection
+        self.fullName = DrcLibrary.makeFullName(sOwner, sSpace, sLibSection)
         self.space = sSpace
         self.project = project
+        self.owner = sOwner
 
         super(DrcLibrary, self).__init__(self, sLibPath, **kwargs)
 
@@ -72,7 +75,7 @@ class DrcLibrary(DrcDir):
 
     @staticmethod
     def makeFullName(*names):
-        return "|".join(names)
+        return "|".join(n for n in names if n)
 
     @staticmethod
     def listUiClasses():

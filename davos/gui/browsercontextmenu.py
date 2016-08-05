@@ -107,7 +107,8 @@ class BrowserContextMenu(BaseContextMenu):
 
         try:
             pubFile = itemList[-1]._metaobj
-            pubFile.edit(openFile=True, existing="choose", prompt=True)
+            pubFile.edit(openFile=True, existing="choose", prompt=True,
+                         addToRecent=True)
         finally:
             proj.mayaLoadReferences = True
 
@@ -119,7 +120,7 @@ class BrowserContextMenu(BaseContextMenu):
 
         try:
             drcEntry = itemList[-1]._metaobj
-            drcEntry.openIt(prompt=True)
+            drcEntry.openIt(prompt=True, addToRecent=True)
         finally:
             proj.mayaLoadReferences = True
 

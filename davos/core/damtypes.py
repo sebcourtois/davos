@@ -548,6 +548,5 @@ class DamShot(DamEntity):
         return self.project._shotgundb.getShotInfo(self.name)
 
     def getSgRelatedAssets(self):
-        #print 'getShotgunContent ' + self.context['entity']['code']
         content = self.project._shotgundb.getShotAssets(self.name)
         return content if content is not None else []

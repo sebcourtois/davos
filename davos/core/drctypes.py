@@ -1031,7 +1031,7 @@ class DrcFile(DrcEntry):
     def versionFromName(self):
         return versionFromName(self.name)
 
-    def openIt(self, prompt=False, refresh=True):
+    def openIt(self, prompt=False, refresh=True, **kwargs):
 
         if self._askedToRefresh(refresh):
             self.refresh(simple=True)
@@ -1043,7 +1043,7 @@ class DrcFile(DrcEntry):
             if hostApp() != "maya":
                 raise RuntimeError("Can only be opened from Maya.")
 
-            return self.mayaOpen(prompt=prompt)
+            return self.mayaOpen(prompt=prompt, **kwargs)
 
         else:
             if os.name == "nt":

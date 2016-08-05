@@ -266,7 +266,7 @@ class DamProject(object):
                        conflict="replace")
 
         sConflict = "replace" if force else "keep"
-        for sSpace, sLibSection in self._iterLibrariesSpaceAndSection(space="public"):
+        for sSpace, sLibSection in self._iterLibrariesSpaceAndSection():
 
             sEnvVars = self.getVar(sLibSection, sSpace + "_" + "path_envars", default=())
 

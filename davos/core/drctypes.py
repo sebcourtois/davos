@@ -574,7 +574,7 @@ class DrcEntry(DrcMetaObject):
             sMsg = "propagating sync flags:\n\n"
             sMsg += pformat(syncData, indent=0).strip().lstrip("{").rstrip("}")
             if ruledEntry:
-                sMsg += "\n\n" + "inherited from", ruledEntry.relPath()
+                sMsg += ("\n\n" + "inherited from {}".format(ruledEntry.relPath()))
 
             if bPrompt:
                 sRes = confirmDialog(title='CONTINUE...',
@@ -1051,7 +1051,7 @@ class DrcFile(DrcEntry):
             else:
                 raise NotImplementedError("Sorry, not implemented for your OS yet.")
 
-    def mayaOpen(self):
+    def mayaOpen(self, **kwargs):
         raise NotImplementedError("Sorry, not implemented yet.")
 
     def importIt(self, **kwargs):
@@ -1081,7 +1081,7 @@ class DrcFile(DrcEntry):
                                       .format(sAppTitle))
 
 
-    def edit(self, openFile=False, existing="", prompt=False):
+    def edit(self, openFile=False, existing="", prompt=False, **kwargs):
         logMsg(log='all')
 
         if not self.setLocked(True):

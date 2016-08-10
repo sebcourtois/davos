@@ -15,8 +15,8 @@ from PySide.QtCore import QDir
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg, forceLog
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
-from pytd.util.fsutils import addEndSlash, pathNorm, pathRename
-from pytd.util.fsutils import pathReSub, pathSplitDirs
+from pytd.util.fsutils import addEndSlash, pathNorm, pathRename, pathEqual
+from pytd.util.fsutils import pathRedir, pathSplitDirs
 from pytd.util.fsutils import sha1HashFile
 from pytd.util.fsutils import iterPaths
 from pytd.util.qtutils import toQFileInfo
@@ -59,9 +59,9 @@ class DrcEntry(DrcMetaObject):
     # defines which property will be displayed in TreeView.
     primaryProperty = propertiesDctItems[0][0]
 
-    def __init__(self, drcLib, absPathOrInfo=None, **kwargs):
+    def __init__(self, library, absPathOrInfo=None, **kwargs):
 
-        self.library = drcLib
+        self.library = library
         self._qfileinfo = None
         self._qdir = None
         self._dbnode = None
@@ -73,15 +73,17 @@ class DrcEntry(DrcMetaObject):
         super(DrcEntry, self).__init__()
 
         fileInfo = toQFileInfo(absPathOrInfo)
-        if fileInfo:
+        if not fileInfo:
+            return
 
-            if id(self) != id(drcLib):
-                sAbsPath = fileInfo.filePath()
-                if not drcLib.contains(fileInfo.absoluteFilePath()):
-                    msg = u"Path is NOT part of {}: '{}'".format(drcLib, sAbsPath)
-                    raise AssertionError(msg)
+        bAssertLib = kwargs.pop("assertLibrary", True)
+        if bAssertLib and id(self) != id(library):
+            sAbsPath = fileInfo.filePath()
+            if not library.contains(fileInfo.absoluteFilePath()):
+                msg = u"Path is NOT part of {}: '{}'".format(library, sAbsPath)
+                raise AssertionError(msg)
 
-            self.loadData(fileInfo, **kwargs)
+        self.loadData(fileInfo, **kwargs)
 
     def loadData(self, fileInfo, **kwargs):
 
@@ -245,7 +247,7 @@ class DrcEntry(DrcMetaObject):
         getEntry = self.library.getEntry
 
         for fileInfo in self._qdir.entryInfoList(nameFilters, **kwargs):
-            entry = getEntry(fileInfo, dbNode=False)
+            entry = getEntry(fileInfo, dbNode=False, assertLibrary=False)
             if entry:
                 yield entry
 
@@ -407,9 +409,10 @@ class DrcEntry(DrcMetaObject):
             if dbnode:
                 logMsg(u"got from DB: '{}'".format(dbCacheKey), log='debug')
                 self._cacheDbNode(dbnode)
-
-        if not dbnode:
-            logMsg(u"No such dbnode: '{}'".format(dbCacheKey), log='debug')
+            else:
+                logMsg(u"No such dbnode in DB: '{}'".format(dbCacheKey), log='debug')
+        else:
+            logMsg(u"No such dbnode in CACHE: '{}'".format(dbCacheKey), log='debug')
 
         return dbnode
 
@@ -449,25 +452,37 @@ class DrcEntry(DrcMetaObject):
         assert self.isPublic(), "File is NOT PUBLIC !"
 
         sFullQuery = self.childDbNodesQuery(sQuery, recursive=recursive,
-                                            noVersions=kwargs.pop("noVersions", False))
+                                            noVersions=kwargs.pop("noVersions", False),
+                                            files=kwargs.pop("files", True),
+                                            dirs=kwargs.pop("dirs", True))
 
         nodes = self.library._db.findNodes(sFullQuery, **kwargs)
 
-#        print sFullQuery
+        #print sFullQuery, len(nodes)
 #        for n in nodes:
 #            n.logData()
 
         return nodes
 
-    def childDbNodesQuery(self, sQuery="", recursive=False, noVersions=False):
+    def childDbNodesQuery(self, sQuery="", recursive=False, noVersions=False,
+                          files=True, dirs=True):
 
         if recursive:
             if noVersions:
-                sBaseQuery = u"file:/^{}(.(?!-v\d{{3}}))*$/i".replace(u'?', u'%3F')
+                sBaseQuery = u"file:/^{}(.(?!-v\d{{3}}))".replace(u'?', u'%3F')
             else:
-                sBaseQuery = u"file:/^{}.+/i"
+                sBaseQuery = u"file:/^{}."
         else:
-            sBaseQuery = u"file:/^{}[^/]+[/]*$/i"
+            sBaseQuery = u"file:/^{}[^/]+[/]"
+
+        if not files:
+            sBaseQuery += u"*[/]$"
+        elif not dirs:
+            sBaseQuery += u"*[^/]$"
+        else:
+            sBaseQuery += u"*$"
+
+        sBaseQuery += u"/i"
 
         sDbPath = self.dbPath()
 
@@ -772,26 +787,29 @@ class DrcEntry(DrcMetaObject):
             ruledNodeDct[libNode.file] = libNode
 
         sRuleList = []
-        drcEntry = None
+        rcEntry = None
         sDbPath = sCurrDbPath
-        #sLibDbPath = library.dbPath()
-        while (sDbPath != '/'):
+        while sDbPath not in ("", "/"):
 
             sDbPath = addEndSlash(osp.dirname(pathNorm(sDbPath)))
 
             dbNode = ruledNodeDct.get(sDbPath)
-            if dbNode:
-                sRuleList = dbNode.getField("sync_rules")
-                if sRuleList:
-                    library._addDbNodeToCache(dbNode)
-                    drcEntry = library.entryFromDbPath(sDbPath)
-                    if drcEntry:
-                        drcEntry.refresh(simple=True)
-                        sRuleList = drcEntry.getPrpty("syncRules")
-                        break
+            if not dbNode:
+                continue
+
+            sRuleList = dbNode.getField("sync_rules")
+            if not sRuleList:
+                continue
+
+            library._addDbNodeToCache(dbNode)
+            rcEntry = library.entryFromDbPath(sDbPath)
+            if rcEntry:
+                rcEntry.refresh(simple=True)
+                sRuleList = rcEntry.getPrpty("syncRules")
+                break
 
             #print sDbPath, sRuleList, sLibDbPath
-        return sRuleList, drcEntry
+        return sRuleList, rcEntry
 
     def getSyncData(self, **kwargs):
 
@@ -861,7 +879,7 @@ class DrcEntry(DrcMetaObject):
         _cachedEntries = self.library._cachedEntries
 
         if drcCacheKey in _cachedEntries:
-            logMsg("Already useCache: {0}.".format(self), log="debug")
+            logMsg("Already in cache: {0}.".format(self), log="debug")
         else:
             logMsg("Caching: {0}.".format(self), log="debug")
             _cachedEntries[drcCacheKey] = self
@@ -969,7 +987,7 @@ class DrcDir(DrcEntry):
         homoLib = curLib.getHomonym(sSpace)
 
         sHomoLibPath = homoLib.absPath()
-        sHomoPath = pathReSub("^" + curLib.absPath(), sHomoLibPath, self.absPath())
+        sHomoPath = pathRedir(self.absPath(), curLib.absPath(), sHomoLibPath)
 
         if weak:
             return homoLib._weakDir(sHomoPath, dbNode=False)
@@ -984,6 +1002,11 @@ class DrcDir(DrcEntry):
 
     def dbPath(self):
         return addEndSlash(DrcEntry.dbPath(self))
+
+#    def absPath(self):
+#        p = addEndSlash(DrcEntry.absPath(self))
+#        #print self, ".absPath()", getCaller(fo=False), p
+#        return p
 
     def imagePath(self):
         sRootPath, sDirName = osp.split(self.absPath())
@@ -1464,7 +1487,7 @@ Current file {cmp} than latest version !
 
         sCurFilePath = self.absPath()
 
-        if osp.normcase(sOtherFilePath) == osp.normcase(sCurFilePath):
+        if pathEqual(sCurFilePath, sOtherFilePath):
             return False, sOtherChecksum
 
         sCurChecksum = self.getPrpty("checksum")
@@ -1489,7 +1512,7 @@ Current file {cmp} than latest version !
             sPubDirPath = pubDir.absPath()
 
             sPubFilename = self.strippedName()
-            if (privDir == self.getBackupDir(weak=True)):
+            if (privDir == self.versionDir(weak=True)):
                 v = self.versionFromName()
                 sPubFilename = pathSuffixed(sPubFilename, mkVersionSuffix(v))
 
@@ -1517,7 +1540,7 @@ Current file {cmp} than latest version !
     @timer
     def getLatestBackupFile(self):
 
-        backupDir = self.getBackupDir()
+        backupDir = self.versionDir()
         if not backupDir:
             return None
 
@@ -1536,7 +1559,7 @@ Current file {cmp} than latest version !
 
         fileList = []
 
-        backupDir = self.getBackupDir()
+        backupDir = self.versionDir()
         if not backupDir:
             return fileList
 
@@ -2198,7 +2221,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             v = self.currentVersion
 
         sFilename = self.nameFromVersion(v)
-        sFilePath = pathJoin(self.backupDirPath(), sFilename)
+        sFilePath = pathJoin(self.versionDirPath(), sFilename)
 
         if weak:
             versFile = self.library._weakFile(sFilePath, dbNode=dbNode)
@@ -2227,7 +2250,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         if self._askedToRefresh(refresh):
             self.refresh(simple=True)
 
-        sDirPath = self.backupDirPath()
+        sDirPath = self.versionDirPath()
         getEntry = self.library.getEntry
 
         for v in xrange(self.currentVersion, -1, -1):
@@ -2311,15 +2334,15 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         return True
 
-    def getBackupDir(self, weak=False):
+    def versionDir(self, weak=False):
         if weak:
-            backupDir = self.library._weakDir(self.backupDirPath(), dbNode=False)
+            backupDir = self.library._weakDir(self.versionDirPath(), dbNode=False)
         else:
-            backupDir = self.library.getEntry(self.backupDirPath(), dbNode=False)
+            backupDir = self.library.getEntry(self.versionDirPath(), dbNode=False)
 
         return backupDir
 
-    def backupDirPath(self):
+    def versionDirPath(self):
 
         sVersionDirName = "_version"
 
@@ -2450,7 +2473,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         return ("readonly" in self.name)
 
     def isVersionFile(self):
-        return (self.parentDir(weak=True) == self.getBackupDir(weak=True))
+        return (self.parentDir(weak=True) == self.versionDir(weak=True))
 
     def imagePath(self):
         sRoot, sExt = osp.splitext(self.absPath())
@@ -2488,3 +2511,13 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                       dismissString="OK",
                       icon=kwargs.pop("icon", "critical"))
         return
+
+class DrcPack(DrcFile):
+
+    classUiPriority = 2
+
+    propertiesDctItems = DrcFileProperties
+    propertiesDct = dict(propertiesDctItems)
+
+    def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
+        super(DrcPack, self).__init__(drcLibrary, absPathOrInfo, **kwargs)

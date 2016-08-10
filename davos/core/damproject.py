@@ -2,17 +2,15 @@
 import os
 import os.path as osp
 import sys
-import re
 from fnmatch import fnmatch
 
 from pytd.util.pyconfparser import PyConfParser
 from pytd.util.logutils import logMsg
 from pytd.util.fsutils import pathJoin, pathResolve, pathNorm, normCase
-from pytd.util.fsutils import pathReSub
-from pytd.util.fsutils import pathSplitDirs, pathParse
+from pytd.util.fsutils import pathSplitDirs, pathParse, pathRedir, pathStartsWith
 from pytd.util.strutils import findFmtFields
 from pytd.util.sysutils import hostSetEnvFunc, toStr#, getCaller
-from pytd.util.sysutils import argToTuple, importClass, updEnv, inDevMode
+from pytd.util.sysutils import argToTuple, importClass, updEnv, inDevMode, timer
 from pytd.util.sysutils import hostApp#, qtGuiApp
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
@@ -376,9 +374,9 @@ class DamProject(object):
                         .format(sRcPath, list(sFieldSet)))
                 raise RuntimeError(msg)
 
-            return sRcPath.format(**tokens)
+            sRcPath = sRcPath.format(**tokens)
 
-        return pathNorm(sRcPath)
+        return pathNorm(sRcPath, keepEndSlash=True)
 
     def getVar(self, sSection, sVarName, default="NoEntry", **kwargs):
         return self._confobj.getVar(sSection, sVarName, default=default, **kwargs)
@@ -513,13 +511,13 @@ class DamProject(object):
 
         pubLibIter = (l for l in self.loadedLibraries.itervalues() if l.isPublic())
 
-        for drcLib in pubLibIter:
+        for pubLib in pubLibIter:
             try:
-                drcLib.dbToAbsPath(sDbPath)
+                pubLib.dbToAbsPath(sDbPath)
             except ValueError:
                 continue
 
-            return drcLib
+            return pubLib
 
         return None
 
@@ -607,7 +605,7 @@ class DamProject(object):
             drcEntry = self.entryFromPath(entryObjOrPath, library=library,
                                           dbNode=False, weak=True, warn=warn)
             if not drcEntry:
-                #print "no entry found"
+                logMsg("no entry found for '{}'".format(entryObjOrPath), log="debug")
                 return {"abs_path":entryObjOrPath, "rc_entry":None}
             elif not library:
                 library = drcEntry.library
@@ -622,7 +620,7 @@ class DamProject(object):
         else:
             sSpace, sSection = self.sectionFromPath(sAbsPath, library=library)
             if not sSection:
-                #print "no section found"
+                logMsg("no section found for '{}'".format(sAbsPath), log="debug")
                 return ctxData
 
             bIsFile = isinstance(drcEntry, DrcFile)
@@ -682,7 +680,7 @@ class DamProject(object):
                 numCurPubDirs = len(pathSplitDirs(sCurPubPath))
 
             if not parseRes:
-                #print "no parsing results"
+                logMsg("no parsing results for '{}'".format(sCurPubPath), log="debug")
                 return ctxData
 
             ctxData.update(parseRes.named)
@@ -722,14 +720,8 @@ class DamProject(object):
                                  key=lambda x: len(x[2]),
                                  reverse=True)
 
-        for sSpace, sSection, sPath in sectionDataList:
-
-            sNormPath = normCase(sPath)
-
-            numDirs = len(pathSplitDirs(sNormPath))
-            sAlignedPath = pathJoin(*sEntryPathDirs[:numDirs])
-
-            if sAlignedPath == sNormPath:
+        for sSpace, sSection, sSectionPath in sectionDataList:
+            if pathStartsWith(sEntryPath, sSectionPath, pathSplits=sEntryPathDirs):
                 return sSpace, sSection
 
         return "", ""
@@ -1347,7 +1339,7 @@ class DamProject(object):
         sEntityDir = self.getPath("template", sSection, "entity_dir", **kwargs)
 
         p = self.getPath("template", sSection, pathVar=pathVar, **kwargs)
-        p = pathReSub('^' + re.escape(sEntityDir), sTemplateDir, p)
+        p = pathRedir(p, sEntityDir, sTemplateDir)
         return p
 
     def _checkTemplatePaths(self, out_invalidPaths, sSection="project"):
@@ -1357,14 +1349,17 @@ class DamProject(object):
 
             sEntityDir = self.getPath("template", sSection, "entity_dir")
 
-            for _, p in self.iterRcPaths("template", sSection):
+            for _, sRcPath in self.iterRcPaths("template", sSection):
 
-                p = pathReSub('^' + re.escape(sEntityDir), sTemplateDir, p)
-
-                if osp.exists(p):
+                if not pathStartsWith(sRcPath, sEntityDir):
                     continue
 
-                out_invalidPaths.append(p)
+                sRcPath = pathRedir(sRcPath, sEntityDir, sTemplateDir)
+
+                if osp.exists(sRcPath):
+                    continue
+
+                out_invalidPaths.append(sRcPath)
 
         for sChildSection in self.getVar(sSection, "child_sections", ()):
             self._checkTemplatePaths(out_invalidPaths, sChildSection)

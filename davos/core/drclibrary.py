@@ -8,12 +8,12 @@ from pytd.util.logutils import logMsg
 
 from pytd.util.sysutils import listClassesFromModule, getCaller
 from pytd.util.qtutils import toQFileInfo
-from pytd.util.fsutils import pathNorm, normCase, pathSplitDirs, pathJoin
-from pytd.util.fsutils import pathRelativeTo, addEndSlash, pathReSub
+from pytd.util.fsutils import pathNorm, normCase, pathStartsWith, pathJoin
+from pytd.util.fsutils import pathRelativeTo, addEndSlash, pathRedir
 from pytd.util import sysutils
 
 from . import drctypes
-from .drctypes import DrcEntry, DrcDir, DrcFile
+from .drctypes import DrcEntry, DrcDir, DrcFile, DrcPack
 #from .dbtypes import DrcDb
 from fnmatch import fnmatch
 
@@ -24,8 +24,9 @@ class DrcLibrary(DrcDir):
     classReprAttr = "fullName"
     classUiPriority = 0
 
-    classFile = DrcFile
     classDir = DrcDir
+    classFile = DrcFile
+    classPack = DrcPack
 
     def __init__(self, sLibSection, sLibPath, sSpace="", project=None, **kwargs):
 
@@ -93,7 +94,7 @@ class DrcLibrary(DrcDir):
         else:
             return self.getEntry(sAbsPath, **kwargs)
 
-    def getEntry(self, pathOrInfo, weak=False, drcType=None, dbNode=True):
+    def getEntry(self, pathOrInfo, weak=False, rcType=None, dbNode=True, **kwargs):
         logMsg(log="all")
         """
         weak means that we do not check if the path exists.  
@@ -116,20 +117,20 @@ class DrcLibrary(DrcDir):
 
         #ensures that absolute path starts with the same library's absolute path that is defined in the config.
         sLibAbsPath = self.absPath()
-        sAbsPath = pathReSub('^' + sLibAbsPath, sLibAbsPath, sAbsPath)
+        sAbsPath = pathRedir(sAbsPath, sLibAbsPath, sLibAbsPath, fail=False)
 
         # entries are cached using their relative path the the library they belong to.
         if not sRelPath:
             sRelPath = self.absToRelPath(sAbsPath) if osp.isabs(sAbsPath) else sAbsPath
 
         # try to get an already loaded entry...
-        drcEntry = self._cachedEntries.get(normCase(sRelPath))
-        if drcEntry:
-            drcEntry.loadData(drcEntry._qfileinfo, dbNode=dbNode)
+        rcEntry = self._cachedEntries.get(normCase(sRelPath))
+        if rcEntry:
+            rcEntry.loadData(rcEntry._qfileinfo, dbNode=dbNode)
             if weak:
-                return drcEntry
+                return rcEntry
             else:
-                return drcEntry if drcEntry.exists() else None
+                return rcEntry if rcEntry.exists() else None
 
         if not weak:
             sIgnorePatterns = ("*.db", ".*")
@@ -144,31 +145,30 @@ class DrcLibrary(DrcDir):
         cls = self.__class__
         # no cached entry found so let's instance a new one
         if weak:
-            if drcType:
-                rcCls = drcType
+            if rcType:
+                rcCls = rcType
+            elif sAbsPath.endswith('/'):
+                rcCls = cls.classDir
             else:
-                rcCls = cls.classDir if sAbsPath.endswith('/') else cls.classFile
+                sExt = osp.splitext(sAbsPath)[1]
+                rcCls = cls.classFile if sExt else cls.classPack
         else:
             if fileInfo.isDir():
-                rcCls = cls.classDir
+                if osp.exists(pathJoin(sAbsPath, "package.json")):
+                    rcCls = cls.classPack
+                else:
+                    rcCls = cls.classDir
             elif fileInfo.isFile():
                 rcCls = cls.classFile
             else:
                 return None
 
-        entry = rcCls(self, fileInfo, dbNode=dbNode)
+        entry = rcCls(self, fileInfo, dbNode=dbNode, **kwargs)
 
         return entry
 
     def contains(self, sAbsPath):
-
-        sLibPath = normCase(self.absPath())
-        sPathDirs = pathSplitDirs(normCase(sAbsPath))
-
-        numDirs = len(pathSplitDirs(sLibPath))
-        sAlignedPath = pathJoin(*sPathDirs[:numDirs])
-
-        return sAlignedPath == sLibPath
+        return pathStartsWith(sAbsPath, self.absPath())
 
     def absToRelPath(self, sAbsPath):
         return pathRelativeTo(sAbsPath, self.absPath())
@@ -189,38 +189,29 @@ class DrcLibrary(DrcDir):
         if sEnvVar not in os.environ:
             raise EnvironmentError("No such env. variable: '{}'".format(sEnvVar))
 
-        return pathReSub('^' + self.absPath(), "$" + sEnvVar, sAbsPath)
+        return pathRedir(sAbsPath, self.absPath(), "$" + sEnvVar)
 
     def absToDbPath(self, sAbsPath):
 
         bEndSlash = sAbsPath.endswith("/")
 
-        sLibAbsPath = self.absPath()
-        #sProjDbPath = self.project.getVar("project", "damas_root_path")
-        sProjDbPath = self.project.getPath(self.space, "damas")
-        sLibDmsPath = pathJoin(sProjDbPath, self.name)
-        sDbPath = pathReSub('^' + sLibAbsPath, sLibDmsPath, sAbsPath)
+        sDbPath = pathRedir(sAbsPath, self.absPath(), self.dbPath())
 
         if bEndSlash:
             sDbPath = addEndSlash(sDbPath)
 
-        if sDbPath == sAbsPath:
-            raise AssertionError("{} could not convert absolute to DB path: '{}'"
-                                 .format(self, sAbsPath))
+#        if sDbPath == sAbsPath:
+#            raise ValueError("{} could not convert absolute to DB path: '{}'"
+#                                 .format(self, sAbsPath))
         return sDbPath
 
     def dbToAbsPath(self, sDbPath):
 
-        sDbPath = pathNorm(sDbPath)
+        sAbsPath = pathRedir(sDbPath, self.dbPath(), self.absPath())
 
-        sLibPath = self.absPath()
-        sLibDmsPath = pathNorm(self.dbPath())
-        #print '^' + sLibDmsPath, sLibPath, sDbPath
-        sAbsPath = pathReSub('^' + sLibDmsPath, sLibPath, sDbPath)
-
-        if sDbPath == sAbsPath:
-            raise ValueError("{} could not convert DB to absolute path: '{}'"
-                               .format(self, sDbPath))
+#        if sDbPath == sAbsPath:
+#            raise ValueError("{} could not convert DB to absolute path: '{}'"
+#                               .format(self, sDbPath))
         return sAbsPath
 
     def dbToRelPath(self, sDbPath):
@@ -228,6 +219,10 @@ class DrcLibrary(DrcDir):
         sDbPath = pathNorm(sDbPath)
         sRelPath = pathRelativeTo(sDbPath, pathNorm(self.dbPath()))
         return sRelPath
+
+    def dbPath(self):
+        sProjDbPath = self.project.getPath(self.space, "damas")
+        return addEndSlash(pathJoin(sProjDbPath, self.name))
 
     def freeToPublish(self):
         return self.getVar("free_to_publish", False)
@@ -267,11 +262,11 @@ class DrcLibrary(DrcDir):
             self._cachedDbNodes[dbCacheKey] = dbnode
 
     def _weakDir(self, pathOrInfo, **kwargs):
-        return self.getEntry(pathOrInfo, weak=True, drcType=self.__class__.classDir,
+        return self.getEntry(pathOrInfo, weak=True, rcType=self.__class__.classDir,
                              **kwargs)
 
     def _weakFile(self, pathOrInfo, **kwargs):
-        return self.getEntry(pathOrInfo, weak=True, drcType=self.__class__.classFile,
+        return self.getEntry(pathOrInfo, weak=True, rcType=self.__class__.classFile,
                              **kwargs)
 
     def _remember(self):

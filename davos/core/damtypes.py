@@ -6,13 +6,13 @@ from fnmatch import fnmatch
 from collections import OrderedDict
 
 from pytd.util.fsutils import iterPaths, ignorePatterns, copyFile, pathNorm
-from pytd.util.fsutils import normCase
+from pytd.util.fsutils import normCase, pathRedir
 from pytd.util.external import parse
 from pytd.util.sysutils import qtGuiApp, argToTuple
 from pytd.util.strutils import assertChars
+from pytd.util.logutils import logMsg
 
 from davos.core.drctypes import DrcFile
-from pytd.util.logutils import logMsg
 
 class DamUser(object):
 
@@ -172,7 +172,6 @@ class DamEntity(object):
         sTemplatePath = self.getTemplatePath()
         if not sTemplatePath:
             raise EnvironmentError("{} has NO template configured.".format(self))
-            return []
 
         sDestPathList = []
 
@@ -206,8 +205,7 @@ class DamEntity(object):
         sSrcPathIter = iterPaths(sTemplatePath, ignoreFiles=ignorePatterns("*.db", ".*"))
         for sSrcPath in sSrcPathIter:
 
-            sDestPath = (sSrcPath.replace(sTemplatePath, sEntityDirPath)
-                         .format(**vars(self)))
+            sDestPath = pathRedir(sSrcPath, sTemplatePath, sEntityDirPath).format(**vars(self))
 
             bExists = False if bNewEntity else osp.exists(sDestPath)
             if bExists:

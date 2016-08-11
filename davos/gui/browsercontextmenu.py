@@ -364,9 +364,9 @@ class BrowserContextMenu(BaseContextMenu):
 
         sStartDirPath = topmostFoundDir(pubDir.getHomonym("private", weak=True).absPath())
         sFilePathList, _ = QFileDialog.getOpenFileNames(self.view,
-                                                     "Select files to publish...",
-                                                     sStartDirPath,
-                                                     "File (*.*)")
+                                                        "Select files to publish...",
+                                                        sStartDirPath,
+                                                        "Files (*.*)")
         return sFilePathList
 
     def createNewDirectory(self, *itemList):

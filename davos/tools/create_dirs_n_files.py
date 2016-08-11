@@ -42,8 +42,8 @@ def iterMissingPathItems(proj, sEntityType, sgEntityList, parentDirs=None, updat
 
     bLoadDbNodes = True
     if parentDirs:
-        for drcDir in parentDirs:
-            drcDir.loadChildDbNodes(recursive=True, noVersions=True)
+        for rcDir in parentDirs:
+            rcDir.loadChildDbNodes(recursive=True, noVersions=True)
         bLoadDbNodes = False
 
     damEntityList = []

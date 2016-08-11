@@ -177,28 +177,24 @@ class DamEntity(object):
 
         bNewEntity = False
         sEntityDirPath = self.getPath(sSpace)
-        entityDir = None
-        if bCheckDb:
-            entityDir = library._weakDir(sEntityDirPath, dbNode=False)
+        entityDir = library._weakDir(sEntityDirPath, dbNode=False)
 
         if not osp.exists(sEntityDirPath):
 
-            if entityDir:
-                dbNode = entityDir.loadDbNode()
-                if dbNode:
-                    sMsg = """{}'s directory already exists in DB: \n{}"""
-                    raise RuntimeError(sMsg.format(self, dbNode.dataRepr()))
+            dbNode = entityDir.loadDbNode()
+            if dbNode:
+                sMsg = """{}'s directory already exists in DB: \n{}"""
+                raise RuntimeError(sMsg.format(self, dbNode.dataRepr()))
 
             bNewEntity = True
             if not bDryRun:
                 os.makedirs(sEntityDirPath)
 
-                if entityDir:
-                    entityDir.refresh(simple=True, dbNode=False)
+                entityDir.refresh(simple=True, dbNode=False)
 
             sDestPathList.append(sEntityDirPath)
 
-        if entityDir and bLoadDbNodes:
+        if bCheckDb and bLoadDbNodes:
             entityDir.loadChildDbNodes(recursive=True, noVersions=True)
 
         syncedDirDct = OrderedDict()

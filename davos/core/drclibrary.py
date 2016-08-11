@@ -154,7 +154,7 @@ class DrcLibrary(DrcDir):
                 rcCls = cls.classFile if sExt else cls.classPack
         else:
             if fileInfo.isDir():
-                if osp.exists(pathJoin(sAbsPath, "package.json")):
+                if osp.exists(pathJoin(sAbsPath, "_package.json")):
                     rcCls = cls.classPack
                 else:
                     rcCls = cls.classDir

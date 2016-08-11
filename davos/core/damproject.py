@@ -115,6 +115,7 @@ class DamProject(object):
         self.loadedLibraries = {}
 
         self.mayaLoadReferences = True
+        self.showPrivateLibraries = os.environ.get("DAVOS_SHOW_PRIV_LIBS", False)
 
         self.loadConfigModule()
 

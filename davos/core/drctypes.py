@@ -920,8 +920,6 @@ class DrcEntry(DrcMetaObject):
 class DrcDir(DrcEntry):
 
     classUiPriority = 1
-#    if not inDevMode():
-#        classLabel = "Dir"
 
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
         super(DrcDir, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
@@ -1003,8 +1001,6 @@ class DrcDir(DrcEntry):
 class DrcFile(DrcEntry):
 
     classUiPriority = 2
-#    if not inDevMode():
-#        classLabel = "File"
 
     propertiesDctItems = DrcFileProperties
     propertiesDct = dict(propertiesDctItems)

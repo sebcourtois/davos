@@ -57,7 +57,7 @@ class DrcLibrary(DrcDir):
 
         super(DrcLibrary, self).loadData(fileInfo, **kwargs)
 
-        self.label = self.fullName if sysutils.inDevMode() else self.name
+        self.label = self.name if not self.project.showPrivateLibraries else self.fullName
 
     def addModelRow(self):
 
@@ -65,11 +65,10 @@ class DrcLibrary(DrcDir):
         if model:
             model.loadRow(self, model)
 
-    def displayViewItems(self):
+    def displayModelRow(self):
 
-        bDevMode = sysutils.inDevMode()
-        if (not bDevMode) and (self.space == "private"):
-            return False
+        if (self.space == "private"):
+            return self.project.showPrivateLibraries
 
         return True
 

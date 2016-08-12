@@ -254,7 +254,7 @@ class BrowserContextMenu(BaseContextMenu):
 
             try:
                 pubEntry.assertFreeToPublish()
-            except AssertionError as e:
+            except EnvironmentError as e:
                 confirmDialog(title='SORRY !',
                               message="Publishing not allowed:\n\n" + toStr(e),
                               button=["OK"],
@@ -267,7 +267,7 @@ class BrowserContextMenu(BaseContextMenu):
                 if hostApp() == "maya":
                     sExt = osp.splitext(sAbsPath)[-1]
                     if sExt in (".ma", ".mb"):
-                        raise AssertionError("Please, publish from integrated 'Davos' menu.")
+                        raise EnvironmentError("Please, publish from integrated 'Davos' menu.")
 
                 self.__publishEdited(pubEntry)
             else:

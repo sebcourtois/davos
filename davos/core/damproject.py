@@ -154,9 +154,9 @@ class DamProject(object):
 
         try:
             self._confobj = PyConfParser(getConfigModule(self.name))
-        except ImportError, msg:
+        except ImportError as e:
             #if kwargs.pop("warn", True):
-            logMsg(msg , warning=True)
+            logMsg(e.message , warning=True)
             return False
 
     def _instanceExists(self):
@@ -415,7 +415,7 @@ class DamProject(object):
         sFileName = osp.basename(p)
         if not (sFileName and osp.splitext(p)[1]):
             if assertion:
-                raise AssertionError("Invalid filename: '{}'".format(sFileName))
+                raise EnvironmentError("Invalid filename: '{}'".format(sFileName))
             return False
 
         bPatternOk = False
@@ -427,8 +427,8 @@ class DamProject(object):
 
         if not bPatternOk:
             if assertion:
-                raise AssertionError("Not in project's editable files: {}."
-                                     .format(" ".join(sPatterns)))
+                raise EnvironmentError("Not in project's editable files: {}."
+                                       .format(" ".join(sPatterns)))
             return False
 
         drcEntry = self.entryFromPath(sAbsPath, dbNode=False)
@@ -443,14 +443,14 @@ class DamProject(object):
 
         if not sRcName:
             if assertion:
-                raise AssertionError("Not a configured resource.")
+                raise EnvironmentError("Not a configured resource.")
             return False
 
         bEditable = self.getRcParam(sSection, sRcName, "editable", default=True)
         if not bEditable:
             if assertion:
-                raise AssertionError("Resource configured as non-editable: '{}.{}' ."
-                                     .format(sSection, sRcName))
+                raise EnvironmentError("Resource configured as non-editable: '{}.{}' ."
+                                       .format(sSection, sRcName))
             return False
 
         return True
@@ -812,10 +812,9 @@ class DamProject(object):
 
             mainVersFile, sgVersion = mainPubFile.publishEditedFile(mainPrivFile, checkLock=False,
                                                                     **kwargs)
-        except:
+        finally:
             for pubFile in pubOutcomeList:
                 pubFile.restoreLockState()
-            raise
 
         uploadMovieFile = privOutcomeDct.get(sUploadedRc, None)
         pathToMovieFile = privOutcomeDct.get(sMoviePathRc, None)
@@ -1056,7 +1055,7 @@ class DamProject(object):
 
             try:
                 versFile = drcFile.assertLatestFile(refresh=False, returnVersion=True)
-            except AssertionError as e:
+            except EnvironmentError as e:
                 logMsg(e.message, warning=True)
                 continue
 

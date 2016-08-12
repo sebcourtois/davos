@@ -369,13 +369,13 @@ def createFromCsv(sEntityType, sCsvFilePath, project="", **kwargs):
 
             try:
                 assertChars(sEntityName, r'[\w]')
-            except AssertionError, e1:
+            except ValueError as e1:
                 sErrorList.append(toStr(e1))
                 continue
 
             try:
                 damEntity = entityCls(proj, name=sEntityName)
-            except Exception, e2:
+            except Exception as e2:
                 sErrorList.append(toStr(e2))
                 continue
 

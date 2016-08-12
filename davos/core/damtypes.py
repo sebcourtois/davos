@@ -287,12 +287,12 @@ class DamEntity(object):
             if re.match("^[A-Z][a-z]", v):
                 msg = ("Invalid {}: '{}'. Must NOT start with an uppercase !"
                         .format(k, v))
-                raise AssertionError(msg)
+                raise ValueError(msg)
 
             if len(v) > 24:
                 msg = ("Invalid {}: '{}'. Must NOT exceed 24 characters, got {} !"
                         .format(k, v, len(v)))
-                raise AssertionError(msg)
+                raise ValueError(msg)
 
             assertChars(v, r"[a-zA-Z0-9]")
 

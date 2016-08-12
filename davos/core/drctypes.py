@@ -1111,14 +1111,11 @@ class DrcFile(DrcEntry):
         sAbsPath = self.absPath()
         try:
             proj.isEditableResource(self.absPath(), assertion=True)
-        except AssertionError as e:
-            raise AssertionError("File is NOT EDITABLE:\n\n    {}".format(toStr(e)))
+        except EnvironmentError as e:
+            raise EnvironmentError("File is NOT EDITABLE:\n    {}".format(toStr(e)))
 
-        try:
-            open(sAbsPath, "a+b").close()
-        except IOError as e:
-            if e.errno == errno.EACCES:
-                raise AssertionError("File is NOT WRITABLE:\n\n    {}".format(toStr(e)))
+        with open(sAbsPath, "a+b"):
+            pass
 
         return self.assertLatestFile(**kwargs)
 
@@ -1163,14 +1160,14 @@ class DrcFile(DrcEntry):
         if not versionFile.exists():
             if sLatestOrig:
                 if not bSameOrig:
-                    raise AssertionError("Version NOT received from '{}' yet: '{}'."
-                                         .format(sLatestOrig, sVersName))
+                    raise EnvironmentError("Version NOT received from '{}' yet: '{}'."
+                                           .format(sLatestOrig, sVersName))
                 else:
-                    raise AssertionError("Latest version missing: '{}' !"
-                                         .format(sVersName))
+                    raise EnvironmentError("Latest version missing: '{}' !"
+                                           .format(sVersName))
             else:
-                raise AssertionError("Version NOT yet received or missing: '{}'."
-                                     .format(sVersName))
+                raise EnvironmentError("Version NOT yet received or missing: '{}'."
+                                       .format(sVersName))
 
         headTime = self.fsMtime
         versTime = versionFile.fsMtime
@@ -1195,7 +1192,7 @@ Current file and latest version NOT the same !
                 sMsg = sMsg.format(hn=sHeadName, hs=headSize,
                                    vn=sVersName, vs=versSize,
                                    orig=sOrigMsg, w=len(sVersName))
-                raise AssertionError(sMsg + sFixMsg)
+                raise EnvironmentError(sMsg + sFixMsg)
 
         sBaseMsg = """
 Current file {cmp} than latest version !
@@ -1208,7 +1205,7 @@ Current file {cmp} than latest version !
             if headSize <= versSize and self._dbnode.getField("incomplete_copy"):
                 if strict:
                     sMsg = "Current file update uncompleted: {:.1cM}/{:.1cM}".format(headSize, versSize)
-                    raise AssertionError(sMsg + sFixMsg)
+                    raise EnvironmentError(sMsg + sFixMsg)
                 else:
                     return versionFile
 
@@ -1220,7 +1217,7 @@ Current file {cmp} than latest version !
             #sMsg += "Probably saved/overwritten without being properly edited and published !\n"
 
             if (not newerFix) or strict :#or not (sLatestOrig and bSameOrig):
-                raise AssertionError(sMsg + sFixMsg)
+                raise EnvironmentError(sMsg + sFixMsg)
 
             elif newerFix:
                 sMsg += ("\nCreating a new version NOT TO LOSE any potential WORK on '{}'.\n\n"
@@ -1253,7 +1250,7 @@ Current file {cmp} than latest version !
                                    vn=sVersName, vt=sVersTime,
                                    orig=sOrigMsg, w=len(sVersName),
                                    cmp="OLDER")
-            raise AssertionError(sMsg + sFixMsg)
+            raise EnvironmentError(sMsg + sFixMsg)
 
         return versionFile
 
@@ -1957,14 +1954,12 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         sSrcExt = osp.splitext(sSrcFilePath)[1].lower()
         sCurExt = osp.splitext(self.name)[1].lower()
         if sSrcExt != sCurExt:
-            raise AssertionError("Bad file extension: Expected '{}', got '{}' !"
-                                 .format(sCurExt, sSrcExt))
+            raise EnvironmentError("Bad file extension: Expected '{}', got '{}' !"
+                                   .format(sCurExt, sSrcExt))
 
-        try:
-            open(self.absPath(), "a+b").close()
-        except IOError as e:
-            if e.errno == errno.EACCES:
-                raise AssertionError("File is NOT WRITABLE:\n\n    {}".format(toStr(e)))
+        sAbsPath = self.absPath()
+        with open(sAbsPath, "a+b"):
+            pass
 
         return self.assertLatestFile(refresh=refresh)
 
@@ -2251,7 +2246,6 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         sHeadFilePath = pathJoin(sHeadDirPath, sHeadFilename)
 
         headFile = self.library.getEntry(sHeadFilePath, dbNode=dbNode)
-
         if (not headFile) and fail:
             raise RuntimeError("Could not get head file for version {}"
                                .format(self))
@@ -2446,8 +2440,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         sProducer, sPath = self.producerFromConfig()
         if sProducer:
-            raise AssertionError("File is an outcome of '{}'."
-                                 .format(osp.basename(sPath)))
+            raise EnvironmentError("File is an outcome of '{}'."
+                                   .format(osp.basename(sPath)))
         return True
 
     def isReadOnly(self):

@@ -149,9 +149,11 @@ class DrcLibrary(DrcDir):
                 rcCls = rcType
             elif sAbsPath.endswith('/'):
                 rcCls = cls.classDir
-            else:
+
+            if rcCls is cls.classFile:
                 sExt = osp.splitext(sAbsPath)[1]
-                rcCls = cls.classFile if sExt else cls.classPack
+                if not sExt:
+                    rcCls = cls.classPack
         else:
             if fileInfo.isDir():
                 if osp.exists(pathJoin(sAbsPath, "_package.json")):

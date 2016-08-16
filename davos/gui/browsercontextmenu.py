@@ -269,15 +269,15 @@ class BrowserContextMenu(BaseContextMenu):
                     if sExt in (".ma", ".mb"):
                         raise EnvironmentError("Please, publish from integrated 'Davos' menu.")
 
-                self.__publishEdited(pubEntry)
+                self.__publishEditedVersion(pubEntry)
             else:
-                self.__publishRegular(pubEntry)
+                self.__publishRegularVersion(pubEntry)
         else:
             self.__publishFiles(pubEntry)
 
     #doPublish.auth_types = ("DrcFile",)
 
-    def __publishEdited(self, pubFile):
+    def __publishEditedVersion(self, pubFile):
 
         if not isinstance(pubFile, DrcFile):
             raise TypeError('A {} cannot be published.'.format(type(pubFile).__name__))
@@ -303,7 +303,7 @@ class BrowserContextMenu(BaseContextMenu):
                                                       sNameFilter)
         return sSrcFilePath
 
-    def __publishRegular(self, pubFile):
+    def __publishRegularVersion(self, pubFile):
 
         sSrcFilePath = self.chooseRegularVersion(pubFile)
         if not sSrcFilePath:

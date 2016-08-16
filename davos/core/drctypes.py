@@ -962,7 +962,7 @@ class DrcDir(DrcEntry):
             if sComment == "updated":
                 sComment = "first version"
             pubFile = self.getChildFile(sFilename, weak=True)
-            open(pubFile.absPath(), 'w').close()
+            with open(pubFile.absPath(), 'w'): pass
             bCreated = True
 
         try:
@@ -1046,7 +1046,6 @@ class DrcFile(DrcEntry):
             self._lockobj = LockFile(fileInfo.absoluteFilePath(), sLogin)
 
         DrcEntry.loadData(self, fileInfo, **kwargs)
-
 
     def versionFromName(self):
         return versionFromName(self.name)
@@ -1914,8 +1913,7 @@ Continue publishing WITHOUT Shotgun Version ??"
 
         bSgVersion = self.getParam('create_sg_version', False) if withSgVersion else False
         if bSgVersion:
-            bSgMandatory = self.library.project.getVar("project",
-                                                       "sg_versions_mandatory", False)
+            bSgMandatory = self.library.project.getVar("project", "sg_versions_mandatory", False)
             try:
                 sgVersionData = self._beginPublishSgVersion(nextVersFile, sgVersionData)
                 if bSgMandatory and (not sgVersionData):
@@ -2521,3 +2519,15 @@ class DrcPack(DrcFile):
 
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
         super(DrcPack, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
+
+    def _assertPublishable(self, sSrcPackPath, refresh=True):
+
+        sAbsPath = self.descFilePath()
+        with open(sAbsPath, "a+b"):
+            pass
+
+        return self.assertLatestFile(refresh=refresh)
+
+    def descFilePath(self):
+        return pathJoin(self.absPath(), "_package.json")
+

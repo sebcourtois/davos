@@ -812,9 +812,10 @@ class DamProject(object):
 
             mainVersFile, sgVersion = mainPubFile.publishEditedFile(mainPrivFile, checkLock=False,
                                                                     **kwargs)
-        finally:
+        except:
             for pubFile in pubOutcomeList:
                 pubFile.restoreLockState()
+            raise
 
         uploadMovieFile = privOutcomeDct.get(sUploadedRc, None)
         pathToMovieFile = privOutcomeDct.get(sMoviePathRc, None)

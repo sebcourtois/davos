@@ -6,7 +6,7 @@ from fnmatch import fnmatch
 from pytd.gui.dialogs import promptDialog
 from pytd.util.logutils import logMsg
 from pytd.util.sysutils import importModule, inDevMode
-from pytd.util.fsutils import pathSplitDirs, pathResolve
+from pytd.util.fsutils import pathSplitDirs, pathResolve, pathNorm
 from pytd.util.fsutils import jsonRead, jsonWrite
 
 from pytd.util.strutils import padded
@@ -171,4 +171,15 @@ def getPref(in_sKey, default=None):
         else:
             logMsg("No such pref: '{}'.".format(in_sKey), warning=True)
             return default
+
+def isPack(p):
+
+    p = pathNorm(p)
+    if p.lower().endswith("_pkg"):
+        return True
+
+    if re.match(".+_pkg[^/\w].+", p, re.I):
+        return True
+
+    return False
 

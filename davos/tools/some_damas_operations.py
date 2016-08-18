@@ -195,7 +195,7 @@ def logRcFileData(proj, sDbDirPath, sFilePattern, sortBy="", **kwargs):
     count = 0
     sizeSum = 0
 
-    files = iterFileFromDb(sDbDirPath, sFilePattern, **kwargs)
+    files = iterFileFromDb(proj, sDbDirPath, sFilePattern, **kwargs)
     if sortBy:
         files = sorted(files, key=lambda f:getattr(f, sortBy))
 

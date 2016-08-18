@@ -8,13 +8,14 @@ import shutil
 import errno
 from itertools import islice, groupby
 from pprint import pprint, pformat
+import subprocess
 import traceback
 
 from PySide.QtCore import QDir
 
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg, forceLog
-from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
+from pytd.util.fsutils import pathJoin, pathSuffixed, normCase, isDirStat
 from pytd.util.fsutils import addEndSlash, pathNorm, pathRename, pathEqual
 from pytd.util.fsutils import pathRedir, pathSplitDirs
 from pytd.util.fsutils import sha1HashFile
@@ -38,6 +39,7 @@ from .utils import mkVersionSuffix
 from .utils import splitStep
 
 from pytd.util import fsutils
+from davos.core.utils import isPack
 
 copyFile = setWaitCursor(fsutils.copyFile)
 shutilCopy2 = setWaitCursor(shutil.copy2)
@@ -873,16 +875,16 @@ class DrcEntry(DrcMetaObject):
 
 
     def _remember(self):
+        logMsg(self.__class__.__name__, log='all')
 
-        drcCacheKey = normCase(self.relPath())
-        # print '"{}"'.format(self.relPath())
+        rcCacheKey = pathNorm(self.relPath(), case=True)
         _cachedEntries = self.library._cachedEntries
 
-        if drcCacheKey in _cachedEntries:
+        if rcCacheKey in _cachedEntries:
             logMsg("Already in cache: {0}.".format(self), log="debug")
         else:
             logMsg("Caching: {0}.".format(self), log="debug")
-            _cachedEntries[drcCacheKey] = self
+            _cachedEntries[rcCacheKey] = self
 
     def _forget(self, parent=None, **kwargs):
         logMsg(self.__class__.__name__, log='all')
@@ -896,11 +898,12 @@ class DrcEntry(DrcMetaObject):
                 child._forget(parent, **kwargs)
 
     def __forgetOne(self, parent=None):
+        logMsg(self.__class__.__name__, log='all')
 
-        drcCacheKey = normCase(self.relPath())
+        rcCacheKey = pathNorm(self.relPath(), case=True)
         _cachedEntries = self.library._cachedEntries
 
-        if drcCacheKey not in _cachedEntries:
+        if rcCacheKey not in _cachedEntries:
             logMsg("Already dropped: {0}.".format(self), log="debug")
         else:
             parentDir = parent if parent else self.parentDir()
@@ -911,7 +914,7 @@ class DrcEntry(DrcMetaObject):
             del self.loadedChildren[:]
             self.delModelRow()
 
-            return _cachedEntries.pop(drcCacheKey)
+            return _cachedEntries.pop(rcCacheKey)
 
     def __getattr__(self, sAttrName):
 
@@ -945,8 +948,11 @@ class DrcDir(DrcEntry):
 
     def publishFile(self, sSrcFilePath, **kwargs):
 
-        if not os.path.isfile(sSrcFilePath):
-            raise ValueError(u"No such file: '{}'.".format(sSrcFilePath))
+        fsStat = os.stat(sSrcFilePath)
+        bIsDir = isDirStat(fsStat)
+        if bIsDir and (not isPack(sSrcFilePath)):
+            raise TypeError("Cannot publish simple directory: '{}'"
+                            .format(sSrcFilePath))
 
         sFilename = kwargs.pop("newName", os.path.basename(sSrcFilePath))
         sComment = kwargs.pop("comment", "updated")
@@ -954,32 +960,38 @@ class DrcDir(DrcEntry):
 
         versionFile = None
         bCreated = False
-        pubFile = self.getChildFile(sFilename, weak=bDryRun)
+        pubEntry = self.getChildFile(sFilename, weak=bDryRun)
         if bDryRun:
-            return pubFile, versionFile
+            return pubEntry, versionFile
 
-        if not pubFile:
+        if not pubEntry:
             if sComment == "updated":
                 sComment = "first version"
-            pubFile = self.getChildFile(sFilename, weak=True)
-            with open(pubFile.absPath(), 'w'): pass
+            pubEntry = self.getChildFile(sFilename, weak=True)
+            if bIsDir:
+                os.makedirs(pubEntry.absPath())
+            else:
+                with open(pubEntry.absPath(), 'w'): pass
             bCreated = True
 
         try:
-            pubFile.refresh(simple=True)
-            versionFile, sgVersion = pubFile.publishVersion(sSrcFilePath,
-                                                            comment=sComment,
-                                                            **kwargs)
+            pubEntry.refresh(simple=True)
+            versionFile, sgVersion = pubEntry.publishVersion(sSrcFilePath,
+                                                             comment=sComment,
+                                                             **kwargs)
         except:
             if bCreated:
-                os.remove(pubFile.absPath())
+                if bIsDir:
+                    shutil.rmtree(pubEntry.absPath())
+                else:
+                    os.remove(pubEntry.absPath())
             raise
 
         if versionFile:
             versionFile.shotgunVersion = sgVersion
             logMsg(u"\n'{}' published as {}.".format(sSrcFilePath, versionFile))
 
-        return pubFile, versionFile
+        return pubEntry, versionFile
 
     def getHomonym(self, sSpace, weak=False, create=False):
 
@@ -997,16 +1009,8 @@ class DrcDir(DrcEntry):
 
         return homoLib.getEntry(sHomoPath, dbNode=False)
 
-    def relPath(self):
-        return addEndSlash(DrcEntry.relPath(self))
-
     def dbPath(self):
         return addEndSlash(DrcEntry.dbPath(self))
-
-#    def absPath(self):
-#        p = addEndSlash(DrcEntry.absPath(self))
-#        #print self, ".absPath()", getCaller(fo=False), p
-#        return p
 
     def imagePath(self):
         sRootPath, sDirName = osp.split(self.absPath())
@@ -1706,6 +1710,8 @@ Current file {cmp} than latest version !
 
     def publishVersion(self, sSrcFilePath, **kwargs):
 
+        proj = self.library.project
+
         bAutoUnlock = kwargs.pop("autoUnlock", True)
         bSaveChecksum = kwargs.pop("saveChecksum", False)
         bAssertions = kwargs.pop("assertions", True)
@@ -1746,24 +1752,23 @@ Current file {cmp} than latest version !
             if iCurVers == 0:
                 initVersFile = self.getVersionFile(0, weak=True)
                 if not initVersFile.exists():
-                    initVersFile.createFromFile(self)
+                    initVersFile.createFromFile(self.absPath())
         except Exception as e:
             self._abortPublish(e, newVersFile, sgVersion)
             raise
 
-        # create DbNode and DrcFile  for new version.
+        # create DbNode and DrcFile for new version.
         try:
-            newVersFile = self._createVersionFile(sSrcFilePath, iNextVers, sComment,
-                                                  saveChecksum=bSaveChecksum,
-                                                  checksum=sSrcChecksum)
+            newVersFile = self._createVersion(sSrcFilePath, iNextVers, sComment,
+                                              saveChecksum=bSaveChecksum,
+                                              checksum=sSrcChecksum)
         except Exception as e:
             self._abortPublish(e, newVersFile, sgVersion)
             raise
 
         # create shotgun version if possible else warn the user.
         if sgTask:
-            bSgMandatory = self.library.project.getVar("project",
-                                                       "sg_versions_mandatory", False)
+            bSgMandatory = proj.getVar("project", "sg_versions_mandatory", False)
             try:
                 sgVersion = newVersFile.createSgVersion(sgVersionData, sComment)
                 if not sgVersion:
@@ -1796,7 +1801,7 @@ Continue publishing WITHOUT Shotgun Version ??"
             try:
                 iUtcStamp = toTimestamp(newVersFile.dbMtime)
                 os.utime(sSrcFilePath, (iUtcStamp, iUtcStamp))
-                copyFile(sSrcFilePath, newVersFile.absPath())
+                newVersFile.makeCopyOf(sSrcFilePath)
                 newVersFile._dbnode.setField("ongoing_copy", None)
             except Exception as e:
                 sMsg = "Failed to copy new version file: '{}'\n\n".format(newVersFile.name)
@@ -1842,7 +1847,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                     try:
                         if bInPlaceCopy:
                             bUndoable = False
-                        copyFile(sSrcFilePath, sAbsPath, in_place=bInPlaceCopy)
+                        self.makeCopyOf(sSrcFilePath, overwrite=True)
                     except:
                         data = {"ongoing_copy":None}
                         if bInPlaceCopy:
@@ -1882,7 +1887,7 @@ Continue publishing WITHOUT Shotgun Version ??"
         if sgVersion:
             if sUploadPath:
                 try:
-                    self.library.project.uploadSgVersion(sgVersion, sUploadPath, apart=True)
+                    proj.uploadSgVersion(sgVersion, sUploadPath, apart=True)
                 except Exception as e:
                     logMsg(toStr(e), warning=True)
 
@@ -2091,7 +2096,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 #                                 .format(sStatusCode, sValidStatusList))
         return sgVersionData
 
-    def _createVersionFile(self, sSrcFilePath, iVersion, sComment,
+    def _createVersion(self, sSrcFilePath, iVersion, sComment,
                           saveChecksum=False, checksum=""):
 
         versionFile = self.getVersionFile(iVersion, weak=True)
@@ -2313,24 +2318,56 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         finally:
             self._previousLock = "NoLockToRestore"
 
-    def createFromFile(self, srcFile):
+    def createFromFile(self, sSrcFilePath, refresh=True):
 
-        assert not self.exists(), "File already created: '{}'".format(self.absPath())
-        assert srcFile.isFile(), "No such file: '{}'".format(srcFile.absPath())
+        sCurFilePath = self.absPath()
+
+        assert not self.exists(), "File or directory already created: '{}'".format(sCurFilePath)
+        assert osp.exists(sSrcFilePath), "No such file or directory: '{}'".format(sSrcFilePath)
 
         sCurDirPath = self.absDirPath()
         if not osp.exists(sCurDirPath):
             os.makedirs(sCurDirPath)
 
-        sCurFilePath = self.absPath()
-        _, bCopied = copyFile(srcFile.absPath(), sCurFilePath)
-        if not bCopied:
-            raise RuntimeError("File could not be copied: \n\t> '{}'"
-                               .format(sCurFilePath))
+        self.makeCopyOf(sSrcFilePath)
 
-        self.refresh()
+        if refresh:
+            self.refresh()
 
         return True
+
+    def makeCopyOf(self, sSrcFilePath, **kwargs):
+
+        #bDryRun = kwargs.pop("dryRun", False)
+        bOverwrite = kwargs.pop("overwrite", False)
+
+        sAbsPath = self.absPath()
+
+        if not osp.exists(sAbsPath):
+            copyFile(sSrcFilePath, self.absPath())
+        elif bOverwrite:
+            try:
+                os.rename(sAbsPath, sAbsPath)
+            except OSError as e:
+                if e.errno != errno.EACCES:
+                    raise
+                else:
+                    #print "overwrite the file in place if no access"
+                    logMsg(u"\nCopying '{}'\n   over '{}'"
+                           .format(sSrcFilePath, sAbsPath))
+                    shutilCopy2(sSrcFilePath, sAbsPath)
+            else:
+                sTmpFilePath = sAbsPath + ".tmp"
+                try:
+                    copyFile(sSrcFilePath, sTmpFilePath)
+                    if os.name == "nt" and osp.exists(sAbsPath):
+                        os.remove(sAbsPath)
+                    os.rename(sTmpFilePath, sAbsPath)
+                finally:
+                    if osp.exists(sTmpFilePath):
+                        os.remove(sTmpFilePath)
+        else:
+            raise EnvironmentError("File already exists: '{}'".format(sAbsPath))
 
     def versionDir(self, weak=False):
         if weak:
@@ -2522,12 +2559,46 @@ class DrcPack(DrcFile):
 
     def _assertPublishable(self, sSrcPackPath, refresh=True):
 
-        sAbsPath = self.descFilePath()
-        with open(sAbsPath, "a+b"):
-            pass
+#        sAbsPath = self.descFilePath()
+#        with open(sAbsPath, "a+b"):
+#            pass
 
         return self.assertLatestFile(refresh=refresh)
 
+    def differsFrom(self, sOtherFilePath):
+        return True, ""
+
+    def makeCopyOf(self, sSrcPackPath, **kwargs):
+
+        bOverwrite = kwargs.pop("overwrite", False)
+        bDryRun = kwargs.pop("dryRun", False)
+        bSummary = kwargs.pop("summary", True)
+
+        sAbsPath = self.absPath()
+        if osp.exists(sAbsPath) and not bOverwrite:
+            raise EnvironmentError("Directory already exists: '{}'".format(sAbsPath))
+
+        sDryRun = "/L" if bDryRun else ""
+        sNoSummary = "/NJS" if not bSummary else ""
+
+        args = ["robocopy", osp.normpath(sSrcPackPath), osp.normpath(sAbsPath),
+                "*.*", sDryRun, sNoSummary, "/FFT", "/NDL", "/NJH",
+                "/MIR", "/UNICODE", "/DCOPY:T"]
+        sCmd = subprocess.list2cmdline((a for a in args if a))
+        print sCmd
+        print u"\nCopying '{}'\n     to '{}'".format(sSrcPackPath, sAbsPath)
+
+        retCode = subprocess.call(sCmd)
+
+        if retCode > 7:
+            raise RuntimeError("robocopy failed with status: {}".format(retCode))
+
+        return retCode
+
     def descFilePath(self):
         return pathJoin(self.absPath(), "_package.json")
+
+    def hasChildren(self):
+        return True
+
 

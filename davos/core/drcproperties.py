@@ -67,6 +67,19 @@ DrcEntryProperties = (
     'uiDecorated':False,
     }
 ),
+('fileSize',
+    {
+    'type':'drc_size',
+    'isMulti':False,
+    'default':0,
+    'accessor':'_qfileinfo',
+    'reader':'size()',
+    'uiEditable':Eds.Disabled,
+    'uiVisible':True,
+    'uiDisplay':'File Size',
+    'uiCategory':'050_File',
+    }
+),
 ('fsMtime',
     {
     'type':'drc_time',
@@ -76,7 +89,7 @@ DrcEntryProperties = (
     'reader':'lastModified()',
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'File Date',
+    'uiDisplay':'Modified On',
     'uiCategory':'051_File',
     }
 ),
@@ -220,19 +233,6 @@ DrcFileProperties = [
     'uiVisible':True,
     'uiDisplay':'Published From',
     'uiCategory':'045_Version',
-    }
-),
-('fileSize',
-    {
-    'type':'drc_size',
-    'isMulti':False,
-    'default':0,
-    'accessor':'_qfileinfo',
-    'reader':'size()',
-    'uiEditable':Eds.Disabled,
-    'uiVisible':True,
-    'uiDisplay':'File Size',
-    'uiCategory':'050_File',
     }
 ),
 ('locked',

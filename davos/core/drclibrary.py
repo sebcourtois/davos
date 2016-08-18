@@ -1,6 +1,7 @@
 
 import os
 import os.path as osp
+from fnmatch import fnmatch
 
 from PySide.QtCore import QFileInfo
 
@@ -10,12 +11,10 @@ from pytd.util.sysutils import listClassesFromModule, getCaller
 from pytd.util.qtutils import toQFileInfo
 from pytd.util.fsutils import pathNorm, normCase, pathStartsWith, pathJoin
 from pytd.util.fsutils import pathRelativeTo, addEndSlash, pathRedir
-from pytd.util import sysutils
 
-from . import drctypes
-from .drctypes import DrcEntry, DrcDir, DrcFile, DrcPack
-#from .dbtypes import DrcDb
-from fnmatch import fnmatch
+from davos.core import drctypes
+from davos.core.drctypes import DrcEntry, DrcDir, DrcFile, DrcPack
+from davos.core.utils import isPack
 
 
 class DrcLibrary(DrcDir):
@@ -123,8 +122,9 @@ class DrcLibrary(DrcDir):
         if not sRelPath:
             sRelPath = self.absToRelPath(sAbsPath) if osp.isabs(sAbsPath) else sAbsPath
 
-        # try to get an already loaded entry...
-        rcEntry = self._cachedEntries.get(normCase(sRelPath))
+        # try to get an already cached entry...
+        rcCacheKey = pathNorm(sRelPath, case=True)
+        rcEntry = self._cachedEntries.get(rcCacheKey)
         if rcEntry:
             rcEntry.loadData(rcEntry._qfileinfo, dbNode=dbNode)
             if weak:
@@ -143,20 +143,22 @@ class DrcLibrary(DrcDir):
             fileInfo = toQFileInfo(sAbsPath)
 
         cls = self.__class__
-        # no cached entry found so let's instance a new one
+        # no cached entry found so make a new instance
         if weak:
             if rcType:
                 rcCls = rcType
-            elif sAbsPath.endswith('/'):
-                rcCls = cls.classDir
-
-            if rcCls is cls.classFile:
-                sExt = osp.splitext(sAbsPath)[1]
-                if not sExt:
+                if (rcCls is cls.classFile) and isPack(sAbsPath):
                     rcCls = cls.classPack
+            else:
+                if osp.splitext(sAbsPath)[1]:
+                    rcCls = cls.classFile
+                elif isPack(sAbsPath):
+                    rcCls = cls.classPack
+                else:
+                    rcCls = cls.classDir
         else:
             if fileInfo.isDir():
-                if osp.exists(pathJoin(sAbsPath, "_package.json")):
+                if isPack(sAbsPath):
                     rcCls = cls.classPack
                 else:
                     rcCls = cls.classDir
@@ -165,9 +167,12 @@ class DrcLibrary(DrcDir):
             else:
                 return None
 
-        entry = rcCls(self, fileInfo, dbNode=dbNode, **kwargs)
+        if (rcCls is cls.classFile) and ("_pkg/" in sAbsPath.lower()):
+            rcCls = DrcEntry
 
-        return entry
+        rcEntry = rcCls(self, fileInfo, dbNode=dbNode, **kwargs)
+
+        return rcEntry
 
     def contains(self, sAbsPath):
         return pathStartsWith(sAbsPath, self.absPath())
@@ -264,12 +269,12 @@ class DrcLibrary(DrcDir):
             self._cachedDbNodes[dbCacheKey] = dbnode
 
     def _weakDir(self, pathOrInfo, **kwargs):
-        return self.getEntry(pathOrInfo, weak=True, rcType=self.__class__.classDir,
-                             **kwargs)
+        cls = self.__class__
+        return self.getEntry(pathOrInfo, weak=True, rcType=cls.classDir, **kwargs)
 
     def _weakFile(self, pathOrInfo, **kwargs):
-        return self.getEntry(pathOrInfo, weak=True, rcType=self.__class__.classFile,
-                             **kwargs)
+        cls = self.__class__
+        return self.getEntry(pathOrInfo, weak=True, rcType=cls.classFile, **kwargs)
 
     def _remember(self):
 

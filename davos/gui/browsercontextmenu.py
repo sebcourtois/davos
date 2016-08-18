@@ -68,8 +68,8 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Private Location"    , "menu": "Go To"   , "fnc":self.showPrivateLocation            },
         { "label":"Public Location"     , "menu": "Go To"   , "fnc":self.showLocation       , "dev":True},
 
-        { "label":"Simple Folder"       , "menu": "Add New"  , "fnc":self.createNewDirectory        },
-        { "label":"Simple Asset"        , "menu": "Add New"  , "fnc":self.createNewAsset , "dev":True},
+        { "label":"Custom Folder"       , "menu": "Add New"  , "fnc":self.createNewDirectory        },
+        { "label":"Custom Asset"        , "menu": "Add New"  , "fnc":self.createNewAsset , "dev":True},
 
         { "label":"Add New Entity Folder...", "menu": "Shotgun", "fnc":self.createDirsAndFiles, "kwargs":{"update":False}},
         { "label":"Update Entity Folders..." , "menu": "Shotgun", "fnc":self.createDirsAndFiles , "kwargs":{"update":True}},
@@ -275,7 +275,7 @@ class BrowserContextMenu(BaseContextMenu):
         else:
             self.__publishFiles(pubEntry)
 
-    #doPublish.auth_types = ("DrcFile",)
+    doPublish.auth_types = ("DrcFile", "DrcDir")
 
     def __publishEditedVersion(self, pubFile):
 
@@ -429,6 +429,7 @@ class BrowserContextMenu(BaseContextMenu):
             drcEntry.getHomonym("private", weak=True).showInExplorer(select=True)
 
     def showLocation(self, *itemList):
+
         item = itemList[-1]
         drcEntry = item._metaobj
 
@@ -554,6 +555,7 @@ class BrowserContextMenu(BaseContextMenu):
     def logData(self, *itemList):
 
         for item in itemList:
+            print item._metaobj
             item._metaobj.logData()
 
 #    def fixNotUpToDate(self, *itemList):

@@ -207,7 +207,7 @@ class DamEntity(object):
             if bExists:
                 continue
 
-            bIsDir = sDestPath.endswith("/")
+            bIsDir = (sSrcPath.endswith("/") or sDestPath.endswith("/"))
 
             if bCheckDb:
                 if bIsDir:

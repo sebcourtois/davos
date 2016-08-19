@@ -8,6 +8,7 @@ import shutil
 import errno
 from itertools import islice, groupby
 from pprint import pprint, pformat
+import traceback
 
 from PySide.QtCore import QDir
 
@@ -1774,6 +1775,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                 iUtcStamp = toTimestamp(newVersFile.dbMtime)
                 os.utime(sSrcFilePath, (iUtcStamp, iUtcStamp))
                 copyFile(sSrcFilePath, newVersFile.absPath())
+                newVersFile._dbnode.setField("ongoing_copy", None)
             except Exception as e:
                 sMsg = "Failed to copy new version file: '{}'\n\n".format(newVersFile.name)
                 sResult = confirmDialog(title='SORRY !',
@@ -1784,6 +1786,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                                         dismissString="Abort",
                                         icon="critical")
                 if sResult == "Abort":
+                    traceback.print_exc()
                     self._abortPublish(e, newVersFile, sgVersion)
                     raise RuntimeWarning(e.message)
                 else:
@@ -1797,11 +1800,13 @@ Continue publishing WITHOUT Shotgun Version ??"
             try:
 
                 dbnode = self._dbnode
-                try:
-                    if dbnode.hasField("incomplete_copy"):
-                        dbnode.setField("incomplete_copy", None)
-                except Exception as e:
-                    logMsg(e.message, warning=True)
+                data = {}
+                if not dbnode.hasField("ongoing_copy"):
+                    data["ongoing_copy"] = 1
+                if dbnode.hasField("incomplete_copy"):
+                    data["incomplete_copy"] = None
+                if data:
+                    dbnode.setData(data)
 
                 self.copyValuesFrom(newVersFile)
                 bValuesCopied = True
@@ -1830,6 +1835,8 @@ Continue publishing WITHOUT Shotgun Version ??"
                 else:
                     os.utime(sAbsPath, (iUtcStamp, iUtcStamp))
 
+                dbnode.setField("ongoing_copy", None)
+
             except Exception as e:
                 sMsg = "Failed to update head file: '{}'\n\n".format(self.name)
                 sResult = confirmDialog(title='SORRY !',
@@ -1840,6 +1847,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                                         dismissString="Abort",
                                         icon="critical")
                 if sResult == "Abort":
+                    traceback.print_exc()
                     if not bValuesCopied:
                         self.copyValuesFrom(curVersFile)
                         self._abortPublish(e, newVersFile, sgVersion)
@@ -2108,6 +2116,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         versData = dict((k, v) for k, v in versData.iteritems() if v not in ("", None))
         versData['file'] = versionFile.dbPath()
+        versData["ongoing_copy"] = 1
 
         curNode = self.loadDbNode()
 

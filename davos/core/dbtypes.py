@@ -376,8 +376,11 @@ class DbNode(object):
 
             sValType = type(v).__name__
 
-            if k == "time":
-                v = datetime.fromtimestamp(int(v) / 1000).strftime(u"%Y-%m-%d %H:%M")
+            if k in ("time", "ino_write") or k.startswith("synced_"):
+                try:
+                    v = datetime.fromtimestamp(int(v) / 1000).strftime(u"%Y-%m-%d %H:%M")
+                except Exception as e:
+                    logMsg(toStr(e))
 
             s += u"\n<{}> {}: {}".format(sValType, k, v)
         return (s + u'\n}')

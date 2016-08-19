@@ -3,7 +3,7 @@ from pytd.util.sysutils import inDevMode, timer, toStr, argToTuple
 #from pytd.util.qtutils import setWaitCursor
 from pytd.util.logutils import logMsg
 from pytd.gui.itemviews.utils import toDisplayText
-from pytd.util.utiltypes import MemSize
+from pytd.util.systypes import MemSize
 from itertools import groupby
 
 try:

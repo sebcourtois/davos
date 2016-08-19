@@ -167,7 +167,7 @@ class DrcLibrary(DrcDir):
             else:
                 return None
 
-        if (rcCls is cls.classFile) and ("_pkg/" in sAbsPath.lower()):
+        if (rcCls is not cls.classPack) and ("_pkg/" in sAbsPath.lower()):
             rcCls = DrcEntry
 
         rcEntry = rcCls(self, fileInfo, dbNode=dbNode, **kwargs)

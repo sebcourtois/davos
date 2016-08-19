@@ -10,6 +10,7 @@ from itertools import islice, groupby
 from pprint import pprint, pformat
 import subprocess
 import traceback
+from functools import partial
 
 from PySide.QtCore import QDir
 
@@ -254,7 +255,7 @@ class DrcEntry(DrcMetaObject):
                 yield entry
 
     def hasChildren(self):
-        return False
+        return self.isDir()
 
     ''
     #=======================================================================
@@ -460,7 +461,7 @@ class DrcEntry(DrcMetaObject):
 
         nodes = self.library._db.findNodes(sFullQuery, **kwargs)
 
-        #print sFullQuery, len(nodes)
+#        print sFullQuery, len(nodes)
 #        for n in nodes:
 #            n.logData()
 
@@ -468,7 +469,6 @@ class DrcEntry(DrcMetaObject):
 
     def childDbNodesQuery(self, sQuery="", recursive=False, noVersions=False,
                           files=True, dirs=True):
-
         if recursive:
             if noVersions:
                 sBaseQuery = u"file:/^{}(.(?!-v\d{{3}}))".replace(u'?', u'%3F')
@@ -486,9 +486,9 @@ class DrcEntry(DrcMetaObject):
 
         sBaseQuery += u"/i"
 
-        sDbPath = self.dbPath()
+        sDbPath = addEndSlash(self.dbPath())
+        sBaseQuery = sBaseQuery.format(sDbPath)
 
-        sBaseQuery = sBaseQuery.format(sDbPath)#.replace(u"/", u"\/"))
         return " ".join((sBaseQuery, sQuery))
 
     def getDbCacheKey(self):
@@ -568,205 +568,7 @@ class DrcEntry(DrcMetaObject):
     #=======================================================================
 
     def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
-
-        bRefresh = kwargs.pop("refresh", True)
-        subDirList = kwargs.pop("onSubDirs", None)
-        bDryRun = kwargs.pop("dryRun", False)
-        bPrompt = kwargs.pop("prompt", False)
-
-        ruledEntry = None
-        if not in_sRuleList:
-            if not subDirList:
-                sRuleList, ruledEntry = self.inheritedSyncRules()
-        else:
-            sRuleList = in_sRuleList
-
-        rcEntryList = subDirList if subDirList else [self]
-
-        sAbsPathList = []
-        dbNodeDct = {}
-
-        if applyRules:
-
-            syncData = self._evalSyncRules(sRuleList)
-            sMsg = "propagating sync flags:\n\n"
-            sMsg += pformat(syncData, indent=0).strip().lstrip("{").rstrip("}")
-            if ruledEntry:
-                sMsg += ("\n\n" + "inherited from {}".format(ruledEntry.relPath()))
-
-            if bPrompt:
-                sRes = confirmDialog(title='CONTINUE...',
-                                     message=sMsg + " ?",
-                                     button=['Continue', 'Cancel'],
-                                     defaultButton='Cancel',
-                                     cancelButton='Cancel',
-                                     dismissString='Cancel',
-                                     icon="question")
-                if sRes == "Cancel":
-                    logMsg("Canceled !", warning=True)
-                    return True
-
-            sMsg = "\n" + sMsg.replace("\n\n", "\n") + "\n"
-            logMsg(sMsg)
-
-            count = len(rcEntryList)
-            for i, rcEntry in enumerate(rcEntryList):
-
-                print "scanning {}/{} directory: {}".format(i + 1, count, rcEntry.absPath())
-
-                sAbsPathIter = rcEntry._beginApplySyncData()
-                sAbsPathList.extend(sAbsPathIter)
-
-            for rcEntry in rcEntryList:
-                dbNodeDct.update(rcEntry.listChildDbNodes(recursive=True,
-                                                          asDict=True,
-                                                          keyField="file"))
-
-        for rcEntry in rcEntryList:
-            # set sync rules before actually applying sync data on each child nodes
-            if rcEntry._askedToRefresh(bRefresh):
-                rcEntry.refresh(simple=True)
-
-            if (not bDryRun) and rcEntry.getPrpty("syncRules") != in_sRuleList:
-                if not rcEntry._setPrpty("syncRules", in_sRuleList):
-                    return False
-
-        if applyRules:
-            self.__applySyncData(syncData, sAbsPathList, dbNodeDct, dryRun=bDryRun, **kwargs)
-
         return True
-
-    def __applySyncData(self, syncData, sAbsPathList, dbNodeDct, **kwargs):
-
-        bUpdOnly = kwargs.pop("updateOnly", False)
-        bDryRun = kwargs.pop("dryRun", True)
-        bLog = kwargs.pop("logProcess", False)
-
-        library = self.library
-        proj = library.project
-
-        sAllSites = proj.listAllSites()
-
-        prunedData = dict((k, v) for k, v in syncData.iteritems() if v is not None)
-
-        #print "Applying sync data:", syncData
-
-        dbUpdateList = []
-        dbCreateList = []
-        #drcFileList = []
-        numPaths = len(sAbsPathList)
-        for i, sAbsPath in enumerate(sAbsPathList):
-
-            if bLog:
-                print "checking {}/{}: {}".format(i + 1, numPaths, sAbsPath)
-
-            drcFile = library.getEntry(sAbsPath, dbNode=False)
-            sDbPath = drcFile.dbPath()
-
-            bCached = True
-            dbnode = drcFile.loadDbNode(fromDb=False)
-            if not dbnode:
-                dbnode = dbNodeDct.get(sDbPath)
-                bCached = False
-
-            if not dbnode:
-                if not bUpdOnly:
-                    initData = drcFile.getDbNodeInitData(data=prunedData,
-                                                         syncRules=False)
-                    dbCreateList.append(initData)
-            else:
-                currSyncData = dbnode.getData(*sAllSites)
-                currSyncData = dict((k, v) for k, v in currSyncData.iteritems()
-                                    if v is not None)
-                if currSyncData != prunedData:
-                    dbUpdateList.append(dbnode)
-
-            if dbnode and (not bCached):
-                drcFile._cacheDbNode(dbnode, refresh=False)
-
-            #drcFileList.append(drcFile)
-            #print dbNode.dataRepr()
-
-        numUpdate = len(dbUpdateList)
-        if numUpdate:
-            sIdList = tuple(n.id_ for n in dbUpdateList)
-
-            # for each head file, its latest version needs to be updated too
-            sortKey = lambda n: n._data["#parent"] + "_" + n.name
-            dbVersIter = (n for n in dbNodeDct.itervalues()
-                          if ("#parent" in n._data) and (n._data["#parent"] in sIdList))
-            dbVersList = sorted(dbVersIter, key=sortKey, reverse=True)
-            grpIter = groupby(dbVersList, key=lambda n: n._data["#parent"])
-
-            dbUpdateList.extend((next(g) for _, g in grpIter))
-            numUpdate = len(dbUpdateList)
-
-            if not bDryRun:
-                proj._db.updateNodes(dbUpdateList, syncData)
-
-            sSep = "\n" + ("updated     "  if not bDryRun else "will update ")
-            print sSep + sSep.join(n.file for n in dbUpdateList)
-
-        numCreate = len(dbCreateList)
-        if numCreate:
-
-            if not bDryRun:
-                dbCreateList = proj._db.createNodes(dbCreateList)
-
-            sSep = "\n" + ("created     "  if not bDryRun else "will create ")
-            print sSep + sSep.join((x["file"] if isinstance(x, dict) else x.file)
-                                        for x in dbCreateList)
-
-        print "- created: {} - updated: {} -".format(numCreate, numUpdate)
-
-        return {"db_create":dbCreateList, "db_update":dbUpdateList}
-
-    def _beginApplySyncData(self, ignoreVersions=True, ruledNodes=None):
-
-        sExcludePaths = []
-        library = self.library
-
-        if not ruledNodes:
-            sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(self.dbPath())
-            ruledNodes = library._db.findNodes(sQuery)
-            #print len(ruledNodes), sQuery
-
-        if ruledNodes:
-            for n in ruledNodes:
-                sExcludePaths.append(normCase(library.dbToAbsPath(n.file)))
-
-        def ignorePaths(sDirPath, sNameList):
-
-            sNormDirPath = normCase(sDirPath)
-
-            if ignoreVersions and osp.basename(sNormDirPath) == "_version":
-                return sNameList[:]
-
-            ignoredNames = []
-            for sName in sNameList:
-
-                bPatrnMatched = False
-                for sPatrn in ("*.db", ".*"):
-                    if fnmatch(sName, sPatrn):
-                        ignoredNames.append(sName)
-                        bPatrnMatched = True
-                        break
-
-                if bPatrnMatched:
-                    continue
-
-                p = normCase(pathJoin(sDirPath, sName))
-                if p in sExcludePaths:
-                    ignoredNames.append(sName)
-
-            return ignoredNames
-
-        sAbsPathIter = iterPaths(self.absPath(),
-                             ignoreFiles=ignorePaths,
-                             ignoreDirs=ignorePaths,
-                             dirs=False)
-
-        return sAbsPathIter
 
     def _evalSyncRules(self, in_sRuleList):
         return self.library.project._evalSyncRules(in_sRuleList)
@@ -1017,6 +819,219 @@ class DrcDir(DrcEntry):
         sFileName = sDirName + "_preview.jpg"
         sImgPath = pathJoin(sRootPath, sDirName, sFileName)
         return sImgPath
+
+    ''
+    #=======================================================================
+    # Sync rules methods
+    #=======================================================================
+
+    def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
+
+        bRefresh = kwargs.pop("refresh", True)
+        subDirList = kwargs.pop("onSubDirs", None)
+        bDryRun = kwargs.pop("dryRun", False)
+        bPrompt = kwargs.pop("prompt", False)
+
+        ruledEntry = None
+        if not in_sRuleList:
+            if not subDirList:
+                sRuleList, ruledEntry = self.inheritedSyncRules()
+        else:
+            sRuleList = in_sRuleList
+
+        rcEntryList = subDirList if subDirList else [self]
+
+        sAbsPathList = []
+        dbNodeDct = {}
+
+        if applyRules:
+
+            syncData = self._evalSyncRules(sRuleList)
+            sMsg = "propagating sync flags:\n\n"
+            sMsg += pformat(syncData, indent=0).strip().lstrip("{").rstrip("}")
+            if ruledEntry:
+                sMsg += ("\n\n" + "inherited from {}".format(ruledEntry.relPath()))
+
+            if bPrompt:
+                sRes = confirmDialog(title='CONTINUE...',
+                                     message=sMsg + " ?",
+                                     button=['Continue', 'Cancel'],
+                                     defaultButton='Cancel',
+                                     cancelButton='Cancel',
+                                     dismissString='Cancel',
+                                     icon="question")
+                if sRes == "Cancel":
+                    logMsg("Canceled !", warning=True)
+                    return True
+
+            sMsg = "\n" + sMsg.replace("\n\n", "\n") + "\n"
+            logMsg(sMsg)
+
+            count = len(rcEntryList)
+            for i, rcEntry in enumerate(rcEntryList):
+
+                print "scanning {}/{} directory: {}".format(i + 1, count, rcEntry.absPath())
+
+                sAbsPathIter = rcEntry._beginApplySyncData()
+                sAbsPathList.extend(sAbsPathIter)
+
+            for rcEntry in rcEntryList:
+                dbNodeDct.update(rcEntry.listChildDbNodes(recursive=True,
+                                                          asDict=True,
+                                                          keyField="file"))
+
+        for rcEntry in rcEntryList:
+            # set sync rules before actually applying sync data on each child nodes
+            if rcEntry._askedToRefresh(bRefresh):
+                rcEntry.refresh(simple=True)
+
+            if (not bDryRun) and rcEntry.getPrpty("syncRules") != in_sRuleList:
+                if not rcEntry._setPrpty("syncRules", in_sRuleList):
+                    return False
+
+        if applyRules:
+            self.__applySyncData(syncData, sAbsPathList, dbNodeDct, dryRun=bDryRun, **kwargs)
+
+        return True
+
+    def __applySyncData(self, syncData, sAbsPathList, dbNodeDct, **kwargs):
+
+        bUpdOnly = kwargs.pop("updateOnly", False)
+        bDryRun = kwargs.pop("dryRun", False)
+        bLog = kwargs.pop("logProcess", False)
+
+        library = self.library
+        proj = library.project
+
+        sAllSites = proj.listAllSites()
+
+        prunedData = dict((k, v) for k, v in syncData.iteritems() if v is not None)
+
+        #print "Applying sync data:", syncData
+
+        dbUpdateList = []
+        dbCreateList = []
+        #drcFileList = []
+        numPaths = len(sAbsPathList)
+        for i, sAbsPath in enumerate(sAbsPathList):
+
+            if bLog:
+                print "checking {}/{}: {}".format(i + 1, numPaths, sAbsPath)
+
+            drcFile = library.getEntry(sAbsPath, dbNode=False)
+            sDbPath = drcFile.dbPath()
+
+            bCached = True
+            dbnode = drcFile.loadDbNode(fromDb=False)
+            if not dbnode:
+                dbnode = dbNodeDct.get(sDbPath)
+                bCached = False
+
+            if not dbnode:
+                if not bUpdOnly:
+                    initData = drcFile.getDbNodeInitData(data=prunedData,
+                                                         syncRules=False)
+                    dbCreateList.append(initData)
+            else:
+                currSyncData = dbnode.getData(*sAllSites)
+                currSyncData = dict((k, v) for k, v in currSyncData.iteritems()
+                                    if v is not None)
+                if currSyncData != prunedData:
+                    dbUpdateList.append(dbnode)
+
+            if dbnode and (not bCached):
+                drcFile._cacheDbNode(dbnode, refresh=False)
+
+            #drcFileList.append(drcFile)
+            #print dbNode.dataRepr()
+
+        numUpdate = len(dbUpdateList)
+        if numUpdate:
+            sIdList = tuple(n.id_ for n in dbUpdateList)
+
+            # for each head file, its latest version needs to be updated too
+            sortKey = lambda n: n._data["#parent"] + "_" + n.name
+            dbVersIter = (n for n in dbNodeDct.itervalues()
+                          if ("#parent" in n._data) and (n._data["#parent"] in sIdList))
+            dbVersList = sorted(dbVersIter, key=sortKey, reverse=True)
+            grpIter = groupby(dbVersList, key=lambda n: n._data["#parent"])
+
+            dbUpdateList.extend((next(g) for _, g in grpIter))
+            numUpdate = len(dbUpdateList)
+
+            if not bDryRun:
+                proj._db.updateNodes(dbUpdateList, syncData)
+
+            sSep = "\n" + ("updated     "  if not bDryRun else "will update ")
+            print sSep + sSep.join(n.file for n in dbUpdateList)
+
+        numCreate = len(dbCreateList)
+        if numCreate:
+
+            if not bDryRun:
+                dbCreateList = proj._db.createNodes(dbCreateList)
+
+            sSep = "\n" + ("created     "  if not bDryRun else "will create ")
+            print sSep + sSep.join((x["file"] if isinstance(x, dict) else x.file)
+                                        for x in dbCreateList)
+
+        print "- created: {} - updated: {} -".format(numCreate, numUpdate)
+
+        return {"db_create":dbCreateList, "db_update":dbUpdateList}
+
+    def _beginApplySyncData(self, ignoreVersions=True, ruledNodes=None):
+
+        sExcludePaths = []
+        library = self.library
+
+        if not ruledNodes:
+            sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(self.dbPath())
+            ruledNodes = library._db.findNodes(sQuery)
+            #print len(ruledNodes), sQuery
+
+        if ruledNodes:
+            for n in ruledNodes:
+                sExcludePaths.append(normCase(library.dbToAbsPath(n.file)))
+
+        sPatrnList = ["*.db", ".*"]
+
+        def ignorePaths(bDirNames, sDirPath, sNameList):
+
+            if isPack(sDirPath):
+                return sNameList[:]
+
+            sIgnoredList = []
+            for sName in sNameList:
+
+                if bDirNames:
+                    if (sName.lower() == "_version"):
+                        print "ignored:", pathJoin(sDirPath, sName)
+                        sIgnoredList.append(sName)
+                        continue
+
+                bPatrnMatched = False
+                for sPatrn in sPatrnList:
+                    if fnmatch(sName, sPatrn):
+                        print "ignored:", pathJoin(sDirPath, sName)
+                        sIgnoredList.append(sName)
+                        bPatrnMatched = True
+                        break
+                if bPatrnMatched:
+                    continue
+
+                p = normCase(pathJoin(sDirPath, sName))
+                if p in sExcludePaths:
+                    print "ignored:", pathJoin(sDirPath, sName)
+                    sIgnoredList.append(sName)
+
+            return sIgnoredList
+
+        sAbsPathIter = iterPaths(self.absPath(),
+                                 ignoreFiles=partial(ignorePaths, False),
+                                 ignoreDirs=partial(ignorePaths, True),
+                                 dirs=True, intermediateDirs=True)
+
+        return (p for p in sAbsPathIter if (not p.endswith("/")) or isPack(p))
 
     def suppress(self):
         parentDir = self.parentDir()

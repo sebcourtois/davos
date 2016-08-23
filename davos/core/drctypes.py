@@ -1796,46 +1796,44 @@ Continue publishing WITHOUT Shotgun Version ??"
 
         # copy source file over head file
         while True:
-            bValuesCopied = False
+            bUndoable = True
             try:
-
-                dbnode = self._dbnode
-                data = {}
-                if not dbnode.hasField("ongoing_copy"):
-                    data["ongoing_copy"] = 1
-                if dbnode.hasField("incomplete_copy"):
-                    data["incomplete_copy"] = None
-                if data:
-                    dbnode.setData(data)
-
                 self.copyValuesFrom(newVersFile)
-                bValuesCopied = True
 
                 sAbsPath = self.absPath()
                 if bDifferent:
+                    bInPlaceCopy = False
+#                    try:
+#                        os.rename(sAbsPath, sAbsPath)
+#                    except OSError as e:
+#                        if e.errno != errno.EACCES:
+#                            raise
+#                        else:
+#                            bInPlaceCopy = True
+
+                    dbnode = self._dbnode
+                    data = {}
+                    if not dbnode.hasField("ongoing_copy"):
+                        data["ongoing_copy"] = 1
+                    if dbnode.hasField("incomplete_copy"):
+                        data["incomplete_copy"] = None
+                    if data:
+                        dbnode.setData(data)
+
                     try:
-                        os.rename(sAbsPath, sAbsPath)
-                    except OSError as e:
-                        if e.errno != errno.EACCES:
-                            raise
-                        else:
-                            #print "overwrite the file in place if no access"
-                            logMsg(u"\nCopying '{}'\n   over '{}'".format(sSrcFilePath, sAbsPath))
-                            shutilCopy2(sSrcFilePath, sAbsPath)
+                        if bInPlaceCopy:
+                            bUndoable = False
+                        copyFile(sSrcFilePath, sAbsPath, in_place=bInPlaceCopy)
+                    except:
+                        data = {"ongoing_copy":None}
+                        if bInPlaceCopy:
+                            data["incomplete_copy"] = "1"
+                        dbnode.setData(data)
+                        raise
                     else:
-                        sTmpFilePath = sAbsPath + ".tmp"
-                        try:
-                            copyFile(sSrcFilePath, sTmpFilePath)
-                            if os.name == "nt" and osp.exists(sAbsPath):
-                                os.remove(sAbsPath)
-                            os.rename(sTmpFilePath, sAbsPath)
-                        finally:
-                            if osp.exists(sTmpFilePath):
-                                os.remove(sTmpFilePath)
+                        dbnode.setField("ongoing_copy", None)
                 else:
                     os.utime(sAbsPath, (iUtcStamp, iUtcStamp))
-
-                dbnode.setField("ongoing_copy", None)
 
             except Exception as e:
                 sMsg = "Failed to update head file: '{}'\n\n".format(self.name)
@@ -1848,14 +1846,14 @@ Continue publishing WITHOUT Shotgun Version ??"
                                         icon="critical")
                 if sResult == "Abort":
                     traceback.print_exc()
-                    if not bValuesCopied:
+                    if bUndoable:
                         self.copyValuesFrom(curVersFile)
                         self._abortPublish(e, newVersFile, sgVersion)
-                    else:
-                        try:
-                            dbnode.setField("incomplete_copy", "1")
-                        finally:
-                            self._abortPublish(e, None, None)
+#                    else:
+#                        try:
+#                            dbnode.setField("incomplete_copy", "1")
+#                        finally:
+#                            self._abortPublish(e, None, None)
                     raise RuntimeWarning(e.message)
                 else:
                     continue
@@ -1966,8 +1964,9 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                                    .format(sCurExt, sSrcExt))
 
         sAbsPath = self.absPath()
-        with open(sAbsPath, "a+b"):
+        with open(sAbsPath, "a+b"):#checks if allowed to write to the file
             pass
+        os.rename(sAbsPath, sAbsPath)#checks if file is locked by another process
 
         return self.assertLatestFile(refresh=refresh)
 

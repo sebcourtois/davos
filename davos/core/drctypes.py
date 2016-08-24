@@ -15,7 +15,7 @@ from PySide.QtCore import QDir
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg, forceLog
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
-from pytd.util.fsutils import addEndSlash, pathNorm
+from pytd.util.fsutils import addEndSlash, pathNorm, pathRename
 from pytd.util.fsutils import pathReSub, pathSplitDirs
 from pytd.util.fsutils import sha1HashFile
 from pytd.util.fsutils import iterPaths
@@ -1804,12 +1804,9 @@ Continue publishing WITHOUT Shotgun Version ??"
                 if bDifferent:
                     bInPlaceCopy = False
 #                    try:
-#                        os.rename(sAbsPath, sAbsPath)
-#                    except OSError as e:
-#                        if e.errno != errno.EACCES:
-#                            raise
-#                        else:
-#                            bInPlaceCopy = True
+#                        pathRename(sAbsPath, sAbsPath)
+#                    except OSError:
+#                        bInPlaceCopy = True
 
                     dbnode = self._dbnode
                     data = {}
@@ -1964,13 +1961,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                                    .format(sCurExt, sSrcExt))
 
         sAbsPath = self.absPath()
-        with open(sAbsPath, "a+b"):#checks if allowed to write to the file
-            pass
-
-        try:
-            os.rename(sAbsPath, sAbsPath)#checks if the file can be deleted/renamed afterwards
-        except WindowsError as e:
-            raise WindowsError(toUnicode("{} - {}: {}".format(e.args[0], e.strerror , sAbsPath)))
+        with open(sAbsPath, "a+b"): pass #checks if allowed to write to the file
+        pathRename(sAbsPath, sAbsPath) #checks if the file can be deleted/renamed afterwards
 
         return self.assertLatestFile(refresh=refresh)
 

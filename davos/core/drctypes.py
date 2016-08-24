@@ -23,7 +23,7 @@ from pytd.util.qtutils import toQFileInfo
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.strutils import padded
 from pytd.util.external import parse
-from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer
+from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer, toUnicode
 from pytd.util.sysutils import toTimestamp, inDevMode, getCaller
 from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
@@ -1960,13 +1960,17 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         sSrcExt = osp.splitext(sSrcFilePath)[1].lower()
         sCurExt = osp.splitext(self.name)[1].lower()
         if sSrcExt != sCurExt:
-            raise EnvironmentError("Bad file extension: Expected '{}', got '{}' !"
+            raise EnvironmentError("Bad file extension: Expected '{}', got '{}'"
                                    .format(sCurExt, sSrcExt))
 
         sAbsPath = self.absPath()
         with open(sAbsPath, "a+b"):#checks if allowed to write to the file
             pass
-        os.rename(sAbsPath, sAbsPath)#checks if file is locked by another process
+
+        try:
+            os.rename(sAbsPath, sAbsPath)#checks if the file can be deleted/renamed afterwards
+        except WindowsError as e:
+            raise WindowsError(toUnicode("{} - {}: {}".format(e.args[0], e.strerror , sAbsPath)))
 
         return self.assertLatestFile(refresh=refresh)
 

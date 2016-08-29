@@ -1803,10 +1803,10 @@ Continue publishing WITHOUT Shotgun Version ??"
                 sAbsPath = self.absPath()
                 if bDifferent:
                     bInPlaceCopy = False
-#                    try:
-#                        pathRename(sAbsPath, sAbsPath)
-#                    except OSError:
-#                        bInPlaceCopy = True
+                    try:
+                        pathRename(sAbsPath, sAbsPath)
+                    except OSError:
+                        bInPlaceCopy = True
 
                     dbnode = self._dbnode
                     data = {}
@@ -1846,11 +1846,8 @@ Continue publishing WITHOUT Shotgun Version ??"
                     if bUndoable:
                         self.copyValuesFrom(curVersFile)
                         self._abortPublish(e, newVersFile, sgVersion)
-#                    else:
-#                        try:
-#                            dbnode.setField("incomplete_copy", "1")
-#                        finally:
-#                            self._abortPublish(e, None, None)
+                    else:
+                        self._abortPublish(e, None, None)
                     raise RuntimeWarning(e.message)
                 else:
                     continue
@@ -1962,7 +1959,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         sAbsPath = self.absPath()
         with open(sAbsPath, "a+b"): pass #checks if allowed to write to the file
-        pathRename(sAbsPath, sAbsPath) #checks if the file can be deleted/renamed afterwards
+        
+        #pathRename(sAbsPath, sAbsPath) #checks if the file can be deleted/renamed afterwards
 
         return self.assertLatestFile(refresh=refresh)
 

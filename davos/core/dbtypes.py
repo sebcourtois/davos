@@ -88,7 +88,6 @@ class DrcDb(object):
         return nodes
 
     def findOne(self, sQuery):
-
         rec = self._dbconn.search_one(sQuery)
         return DbNode(self, rec) if rec else None
 
@@ -99,13 +98,16 @@ class DrcDb(object):
         sKeyField = kwargs.pop("keyField", "")
         bReturnIds = kwargs.pop("returnIds", False)
 
-        if bDict and (not sKeyField):
-            raise ValueError("To be able to return as dict, please provide a 'keyField'!")
+#        if bDict and (not sKeyField):
+#            raise ValueError("To be able to return as dict, please provide a 'keyField'!")
 
         dbNodeList = self.__searchNodes(query, returnIds=bReturnIds, **kwargs)
 
         if bDict:
-            return dict((n.getField(sKeyField), n) for n in dbNodeList) if dbNodeList else {}
+            if sKeyField:
+                return dict((n.getField(sKeyField, fail=True), n) for n in dbNodeList) if dbNodeList else {}
+            else:
+                return dict((n.id_, n) for n in dbNodeList) if dbNodeList else {}
 
         return dbNodeList
 
@@ -276,8 +278,11 @@ class DbNode(object):
     def isDirty(self):
         return self.__dirty
 
-    def getField(self, sField):
-        return self._data.get(sField, "")
+    def getField(self, sField, fail=False):
+        if fail:
+            return self._data[sField]
+        else:
+            return self._data.get(sField, "")
 
     def setField(self, sField, value, useCache=False):
 
@@ -371,6 +376,7 @@ class DbNode(object):
         bFilter = True if fields else False
         s = u'{'
         for k, v in sorted(self._data.iteritems(), key=lambda x:x[0]):
+
             if bFilter and (k not in fields):
                 continue
 
@@ -378,11 +384,13 @@ class DbNode(object):
 
             if k in ("time", "ino_write") or k.startswith("synced_"):
                 try:
-                    v = datetime.fromtimestamp(int(v) / 1000).strftime(u"%Y-%m-%d %H:%M")
+                    v = datetime.fromtimestamp(int(v) / 1000).strftime("%Y-%m-%d %H:%M:%S")
                 except Exception as e:
                     logMsg(toStr(e))
 
             s += u"\n<{}> {}: {}".format(sValType, k, v)
+
+        s += u"\n<{}> {}: {}".format(type(self.id_).__name__, "id_", self.id_)
         return (s + u'\n}')
 
     def __getattr__(self, name):

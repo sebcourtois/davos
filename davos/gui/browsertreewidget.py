@@ -1,6 +1,7 @@
 
 from PySide.QtCore import Qt, QFileInfo
 from PySide import QtGui
+from PySide.QtGui import QFileIconProvider
 
 from pytd.gui.itemviews.baseproxymodel import BaseProxyModel
 from pytd.gui.itemviews.basetreeview import BaseTreeView
@@ -19,17 +20,16 @@ class DrcIconProvider(PropertyIconProvider):
 
     def __init__(self):
         super(DrcIconProvider, self).__init__()
-        self.__qprovider = QtGui.QFileIconProvider()
+        self.__qprovider = QFileIconProvider()
 
     def icon(self, value):
 
         if isinstance(value, QFileInfo):
-            if value.isDir():
-                return self.__qprovider.icon(QtGui.QFileIconProvider.Folder)
             return self.__qprovider.icon(value)
-
-        return PropertyIconProvider.icon(self, value)
-
+        elif isinstance(value, int):
+            return self.__qprovider.icon(QFileIconProvider.IconType(value))
+        else:
+            return PropertyIconProvider.icon(self, value)
 
 class DrcTreeModel(PropertyItemModel):
 

@@ -1,13 +1,15 @@
 
 import re
+import sys
 import os
+import os.path as osp
 from fnmatch import fnmatch
 
 from pytd.gui.dialogs import promptDialog
 from pytd.util.logutils import logMsg
 from pytd.util.sysutils import importModule, inDevMode
-from pytd.util.fsutils import pathSplitDirs, pathResolve, pathNorm
-from pytd.util.fsutils import jsonRead, jsonWrite
+from pytd.util.fsutils import pathSplitDirs, pathResolve, pathNorm, pathJoin
+from pytd.util.fsutils import jsonRead, jsonWrite, isDirStat, parseDirContent
 
 from pytd.util.strutils import padded
 
@@ -183,3 +185,46 @@ def isPack(p):
 
     return False
 
+ICON_DIR_PATH = ""
+def absIconPath(sRelPath):
+    
+    global ICON_DIR_PATH
+
+    if (not ICON_DIR_PATH) or (not osp.exists(ICON_DIR_PATH)):
+        p = sys.modules["davos"].__file__
+        p = osp.abspath(osp.join(osp.dirname(p), "..", "resources", "icon"))
+        ICON_DIR_PATH = p
+
+    return pathJoin(ICON_DIR_PATH, sRelPath)
+
+def makePackDescFile(sPackDirPath):
+
+    sPackDirPath = pathNorm(sPackDirPath)
+    packStat = os.stat(sPackDirPath)
+
+    if not isDirStat(packStat):
+        raise EnvironmentError("Path NOT a directory: '{}'".format(sPackDirPath))
+
+    if not isPack(sPackDirPath):
+        raise EnvironmentError("Directory NOT a package (must end with '_pkg'): '{}'"
+                               .format(sPackDirPath))
+
+    sDescFilePath = pathJoin(sPackDirPath, "_package.json")
+
+    iMtime = 0
+    if not osp.exists(sDescFilePath):
+        iMtime = packStat.st_mtime
+        iAtime = packStat.st_atime
+
+    try:
+        dirContent = parseDirContent(sPackDirPath)
+        jsonWrite(sDescFilePath, dirContent)
+    finally:
+        if iMtime:
+            os.utime(sPackDirPath, (iAtime, iMtime))
+
+    return sDescFilePath
+
+
+def readPackInfos(sPackDirPath):
+    return jsonRead(pathJoin(sPackDirPath, "_package.json"))

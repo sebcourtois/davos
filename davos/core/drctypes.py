@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 import filecmp
 from fnmatch import fnmatch
 import shutil
-import errno
 from itertools import islice, groupby
 from pprint import pprint, pformat
 import subprocess
@@ -16,7 +15,8 @@ from PySide.QtCore import QDir
 
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg, forceLog
-from pytd.util.fsutils import pathJoin, pathSuffixed, normCase, isDirStat
+from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
+from pytd.util.fsutils import isFileStat, isDirStat
 from pytd.util.fsutils import addEndSlash, pathNorm, pathRename, pathEqual
 from pytd.util.fsutils import pathRedir, pathSplitDirs
 from pytd.util.fsutils import sha1HashFile
@@ -25,22 +25,23 @@ from pytd.util.qtutils import toQFileInfo
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.strutils import padded
 from pytd.util.external import parse
-from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer, toUnicode
+from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer
 from pytd.util.sysutils import toTimestamp, inDevMode, getCaller
 from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
 
-from .drcproperties import DrcMetaObject
-from .drcproperties import DrcEntryProperties, DrcFileProperties
+from davos.core.drcproperties import DrcMetaObject
+from davos.core.drcproperties import DrcEntryProperties, DrcFileProperties
 
-from .locktypes import LockFile
-from .utils import promptForComment
-from .utils import versionFromName
-from .utils import mkVersionSuffix
-from .utils import splitStep
+from davos.core.locktypes import LockFile
+from davos.core.utils import promptForComment, makePackDescFile, readPackInfos
+from davos.core.utils import versionFromName
+from davos.core.utils import mkVersionSuffix
+from davos.core.utils import splitStep
+from davos.core.utils import isPack, absIconPath
+
 
 from pytd.util import fsutils
-from davos.core.utils import isPack
 
 copyFile = setWaitCursor(fsutils.copyFile)
 shutilCopy2 = setWaitCursor(shutil.copy2)
@@ -567,7 +568,7 @@ class DrcEntry(DrcMetaObject):
     # Sync rules methods
     #=======================================================================
 
-    def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
+    def setSyncRules(self, in_sRuleList, **kwargs):
         return True
 
     def _evalSyncRules(self, in_sRuleList):
@@ -632,18 +633,17 @@ class DrcEntry(DrcMetaObject):
     def iconSource(self):
         return self._qfileinfo
 
+    def sortingGroupId(self):
+        return 1 if self.isDir() else 2
+
     def sendToTrash(self):
-
         assert not self.isPublic(), (u"Cannot delete a public file: \n\n    '{}'"
-                                  .format(self.relPath()))
-
+                                     .format(self.relPath()))
         send2trash(self.absPath())
         self.refresh(children=True)
 
     def showInExplorer(self, **kwargs):
-
         sPath = self.absPath()
-
         return showPathInExplorer(sPath, **kwargs)
 
     '@forceLog(log="debug")'
@@ -748,15 +748,27 @@ class DrcDir(DrcEntry):
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
         super(DrcDir, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
 
-    def publishFile(self, sSrcFilePath, **kwargs):
+    def publishFile(self, sNewVersPath, **kwargs):
 
-        fsStat = os.stat(sSrcFilePath)
+        fsStat = os.stat(sNewVersPath)
+        iSrcSize = None
         bIsDir = isDirStat(fsStat)
-        if bIsDir and (not isPack(sSrcFilePath)):
-            raise TypeError("Cannot publish simple directory: '{}'"
-                            .format(sSrcFilePath))
+        if bIsDir:
+            if not isPack(sNewVersPath):
+                raise TypeError("Cannot publish a simple directory: '{}'"
+                                .format(sNewVersPath))
+            else:
+                iSrcSize = readPackInfos(sNewVersPath)["dir_size"]
+        elif isFileStat(fsStat):
+            sExt = osp.splitext(sNewVersPath)[1]
+            if not sExt:
+                raise ValueError("File has no extension: {}".format(sNewVersPath))
+            iSrcSize = fsStat.st_size
+        else:
+            raise TypeError("Path is neither a file nor a directory: {}"
+                            .format(sNewVersPath))
 
-        sFilename = kwargs.pop("newName", os.path.basename(sSrcFilePath))
+        sFilename = kwargs.pop("newName", os.path.basename(sNewVersPath))
         sComment = kwargs.pop("comment", "updated")
         bDryRun = kwargs.pop("dryRun", False)
 
@@ -778,8 +790,9 @@ class DrcDir(DrcEntry):
 
         try:
             pubEntry.refresh(simple=True)
-            versionFile, sgVersion = pubEntry.publishVersion(sSrcFilePath,
+            versionFile, sgVersion = pubEntry.publishVersion(sNewVersPath,
                                                              comment=sComment,
+                                                             sourceSize=iSrcSize,
                                                              **kwargs)
         except:
             if bCreated:
@@ -791,7 +804,7 @@ class DrcDir(DrcEntry):
 
         if versionFile:
             versionFile.shotgunVersion = sgVersion
-            logMsg(u"\n'{}' published as {}.".format(sSrcFilePath, versionFile))
+            logMsg(u"\n'{}' published as {}.".format(sNewVersPath, versionFile))
 
         return pubEntry, versionFile
 
@@ -820,17 +833,24 @@ class DrcDir(DrcEntry):
         sImgPath = pathJoin(sRootPath, sDirName, sFileName)
         return sImgPath
 
+    def iconSource(self):
+        return 5#QFileIconProvider.Folder
+
+    def sortingGroupId(self):
+        return 1
+
     ''
     #=======================================================================
     # Sync rules methods
     #=======================================================================
 
-    def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
+    def setSyncRules(self, in_sRuleList, **kwargs):
 
         bRefresh = kwargs.pop("refresh", True)
         subDirList = kwargs.pop("onSubDirs", None)
         bDryRun = kwargs.pop("dryRun", False)
         bPrompt = kwargs.pop("prompt", False)
+        bApplyRules = kwargs.pop("applyRules", True)
 
         ruledEntry = None
         if not in_sRuleList:
@@ -844,7 +864,7 @@ class DrcDir(DrcEntry):
         sAbsPathList = []
         dbNodeDct = {}
 
-        if applyRules:
+        if bApplyRules:
 
             syncData = self._evalSyncRules(sRuleList)
             sMsg = "propagating sync flags:\n\n"
@@ -889,7 +909,7 @@ class DrcDir(DrcEntry):
                 if not rcEntry._setPrpty("syncRules", in_sRuleList):
                     return False
 
-        if applyRules:
+        if bApplyRules:
             self.__applySyncData(syncData, sAbsPathList, dbNodeDct, dryRun=bDryRun, **kwargs)
 
         return True
@@ -947,12 +967,12 @@ class DrcDir(DrcEntry):
 
         numUpdate = len(dbUpdateList)
         if numUpdate:
-            sIdList = tuple(n.id_ for n in dbUpdateList)
+            sUpdIdList = tuple(n.id_ for n in dbUpdateList)
 
             # for each head file, its latest version needs to be updated too
             sortKey = lambda n: n._data["#parent"] + "_" + n.name
             dbVersIter = (n for n in dbNodeDct.itervalues()
-                          if ("#parent" in n._data) and (n._data["#parent"] in sIdList))
+                          if ("#parent" in n._data) and (n._data["#parent"] in sUpdIdList))
             dbVersList = sorted(dbVersIter, key=sortKey, reverse=True)
             grpIter = groupby(dbVersList, key=lambda n: n._data["#parent"])
 
@@ -985,8 +1005,10 @@ class DrcDir(DrcEntry):
         library = self.library
 
         if not ruledNodes:
-            sQuery = "file:/^{}.+\/$/i sync_rules:/.+/".format(self.dbPath())
-            ruledNodes = library._db.findNodes(sQuery)
+#            sQuery = "file:/^{}*/i sync_rules:/.+/".format(self.dbPath())
+#            ruledNodes = library._db.findNodes(sQuery)
+            sQuery = "sync_rules:/.+/"
+            ruledNodes = self.listChildDbNodes(sQuery, recursive=True)
             #print len(ruledNodes), sQuery
 
         if ruledNodes:
@@ -1005,14 +1027,14 @@ class DrcDir(DrcEntry):
 
                 if bDirNames:
                     if (sName.lower() == "_version"):
-                        print "ignored:", pathJoin(sDirPath, sName)
+                        #print "ignored:", pathJoin(sDirPath, sName)
                         sIgnoredList.append(sName)
                         continue
 
                 bPatrnMatched = False
                 for sPatrn in sPatrnList:
                     if fnmatch(sName, sPatrn):
-                        print "ignored:", pathJoin(sDirPath, sName)
+                        #print "ignored:", pathJoin(sDirPath, sName)
                         sIgnoredList.append(sName)
                         bPatrnMatched = True
                         break
@@ -1021,7 +1043,7 @@ class DrcDir(DrcEntry):
 
                 p = normCase(pathJoin(sDirPath, sName))
                 if p in sExcludePaths:
-                    print "ignored:", pathJoin(sDirPath, sName)
+                    #print "ignored:", pathJoin(sDirPath, sName)
                     sIgnoredList.append(sName)
 
             return sIgnoredList
@@ -1043,7 +1065,7 @@ class DrcDir(DrcEntry):
 
 class DrcFile(DrcEntry):
 
-    classUiPriority = 2
+    classUiPriority = 3
 
     propertiesDctItems = DrcFileProperties
     propertiesDct = dict(propertiesDctItems)
@@ -1228,8 +1250,8 @@ class DrcFile(DrcEntry):
             elif strict:
                 sMsg = """
 Current file and latest version NOT the same !
-    {hn:<{w}} : {hs:.1cM}
-    {vn:<{w}} : {vs:.1cM} {orig}
+    {hn:<{w}} : {hs:n}
+    {vn:<{w}} : {vs:n} {orig}
 """.lstrip()
                 sMsg = sMsg.format(hn=sHeadName, hs=headSize,
                                    vn=sVersName, vs=versSize,
@@ -1246,7 +1268,7 @@ Current file {cmp} than latest version !
 
             if headSize <= versSize and self._dbnode.getField("incomplete_copy"):
                 if strict:
-                    sMsg = "Current file update uncompleted: {:.1cM}/{:.1cM}".format(headSize, versSize)
+                    sMsg = "Current file update uncompleted: {:n}/{:n}".format(headSize, versSize)
                     raise EnvironmentError(sMsg + sFixMsg)
                 else:
                     return versionFile
@@ -1731,6 +1753,7 @@ Current file {cmp} than latest version !
         bSaveChecksum = kwargs.pop("saveChecksum", False)
         bAssertions = kwargs.pop("assertions", True)
         bSkipIfSame = kwargs.pop("skipIfSame", True)
+        iSrcSize = kwargs.pop("sourceSize", None)
 
         sgVersion = None
         newVersFile = None
@@ -1776,7 +1799,8 @@ Current file {cmp} than latest version !
         try:
             newVersFile = self._createVersion(sSrcFilePath, iNextVers, sComment,
                                               saveChecksum=bSaveChecksum,
-                                              checksum=sSrcChecksum)
+                                              checksum=sSrcChecksum,
+                                              sourceSize=iSrcSize)
         except Exception as e:
             self._abortPublish(e, newVersFile, sgVersion)
             raise
@@ -1862,7 +1886,8 @@ Continue publishing WITHOUT Shotgun Version ??"
                     try:
                         if bInPlaceCopy:
                             bUndoable = False
-                        self.makeCopyOf(sSrcFilePath, overwrite=True)
+                        self.makeCopyOf(sSrcFilePath, overwrite=True,
+                                        in_place=bInPlaceCopy)
                     except:
                         data = {"ongoing_copy":None}
                         if bInPlaceCopy:
@@ -2112,7 +2137,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         return sgVersionData
 
     def _createVersion(self, sSrcFilePath, iVersion, sComment,
-                          saveChecksum=False, checksum=""):
+                          saveChecksum=False, checksum="", sourceSize=None):
 
         versionFile = self.getVersionFile(iVersion, weak=True)
         sVersionPath = versionFile.absPath()
@@ -2135,7 +2160,15 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         versionFile._setPrpty("sourceFile", sSrcFilePath, write=False)
         #versionFile._setPrpty("author", sLoggedUser, write=False)
         versionFile._setPrpty("currentVersion", iVersion, write=False)
-        versionFile._setPrpty("sourceSize", osp.getsize(sSrcFilePath), write=False)
+
+        iSrcSize = sourceSize
+        if iSrcSize is None:
+            if isPack(sSrcFilePath):
+                iSrcSize = readPackInfos(sSrcFilePath)["dir_size"]
+            else:
+                iSrcSize = osp.getsize(sSrcFilePath)
+
+        versionFile._setPrpty("sourceSize", iSrcSize, write=False)
 
         sOrigin = os.environ.get("DAVOS_SITE", "")
         if sOrigin:
@@ -2252,10 +2285,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         return versFile
 
     def latestVersionFile(self, refresh=True):
-        for versFile in self.iterVersionFiles(refresh=refresh):
-            if versFile:
-                return versFile
-        return None
+        try:
+            return next(self.iterVersionFiles(refresh=refresh))
+        except StopIteration:
+            return None
 
     def listVersionFiles(self, *args, **kwargs):
         return tuple(self.iterVersionFiles(*args, **kwargs))
@@ -2285,7 +2318,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         parentDir = self.parentDir().parentDir()
 
         sHeadDirPath = parentDir.absPath()
-        sHeadFilename = sFilename.split('-v')[0] + sExt
+        sHeadFilename = sFilename.rsplit('-v', 1)[0] + sExt
         sHeadFilePath = pathJoin(sHeadDirPath, sHeadFilename)
 
         headFile = self.library.getEntry(sHeadFilePath, dbNode=dbNode)
@@ -2353,34 +2386,16 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
     def makeCopyOf(self, sSrcFilePath, **kwargs):
 
-        #bDryRun = kwargs.pop("dryRun", False)
+        bDryRun = kwargs.pop("dryRun", False)
         bOverwrite = kwargs.pop("overwrite", False)
+        bInPlace = kwargs.pop("in_place", False)
 
         sAbsPath = self.absPath()
 
         if not osp.exists(sAbsPath):
-            copyFile(sSrcFilePath, self.absPath())
+            return copyFile(sSrcFilePath, sAbsPath, dry_run=bDryRun)
         elif bOverwrite:
-            try:
-                os.rename(sAbsPath, sAbsPath)
-            except OSError as e:
-                if e.errno != errno.EACCES:
-                    raise
-                else:
-                    #print "overwrite the file in place if no access"
-                    logMsg(u"\nCopying '{}'\n   over '{}'"
-                           .format(sSrcFilePath, sAbsPath))
-                    shutilCopy2(sSrcFilePath, sAbsPath)
-            else:
-                sTmpFilePath = sAbsPath + ".tmp"
-                try:
-                    copyFile(sSrcFilePath, sTmpFilePath)
-                    if os.name == "nt" and osp.exists(sAbsPath):
-                        os.remove(sAbsPath)
-                    os.rename(sTmpFilePath, sAbsPath)
-                finally:
-                    if osp.exists(sTmpFilePath):
-                        os.remove(sTmpFilePath)
+            return copyFile(sSrcFilePath, sAbsPath, in_place=bInPlace, dry_run=bDryRun)
         else:
             raise EnvironmentError("File already exists: '{}'".format(sAbsPath))
 
@@ -2452,9 +2467,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         return ""
 
-    def setSyncRules(self, in_sRuleList, applyRules=True, **kwargs):
+    def setSyncRules(self, in_sRuleList, **kwargs):
 
         bRefresh = kwargs.get("refresh", True)
+        bDryRun = kwargs.get("dryRun", False)
 
         ruledEntry = None
         if not in_sRuleList:
@@ -2462,23 +2478,34 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         else:
             sRuleList = in_sRuleList
 
-        if applyRules:
-            syncData = self._evalSyncRules(sRuleList)
-            print self.relPath(), "will propagate sync flags:"
-            pprint(syncData)
-            if ruledEntry:
-                print '...inherited from', ruledEntry
-
         # set sync rules before actually applying sync data on each child nodes
         if self._askedToRefresh(bRefresh):
             self.refresh(simple=True)
 
-        if self.getPrpty("syncRules") != in_sRuleList:
+        db = self.library._db
+
+        curNodeId = self._dbnode.id_
+        versIds = db.findNodes({"#parent":curNodeId}, sort={"version":-1},
+                                limit=1, returnIds=True)
+        if versIds:
+            updIds = (curNodeId, versIds[0])
+        else:
+            updIds = (curNodeId,)
+
+        syncData = self._evalSyncRules(sRuleList)
+        print self.relPath(), "will apply sync flags:"
+        pprint(syncData)
+        if ruledEntry:
+            print '...inherited from', ruledEntry
+
+        if (not bDryRun) and self.getPrpty("syncRules") != in_sRuleList:
             if not self._setPrpty("syncRules", in_sRuleList):
                 return False
 
-        if applyRules:
-            self._dbnode.setData(syncData)
+        if not bDryRun:
+            recs = db._update(updIds, syncData)
+            pprint(recs)
+            self._dbnode.refresh(recs[0])
 
         return True
 
@@ -2491,7 +2518,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
     def strippedName(self):
         sBaseName, sExt = osp.splitext(self.name)
-        return sBaseName.split('-v')[0] + sExt
+        return sBaseName.rsplit('-v', 1)[0] + sExt
 
     def producerFromConfig(self):
 
@@ -2529,6 +2556,9 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         sRoot, sExt = osp.splitext(self.absPath())
         sImgPath = sRoot + sExt.replace('.', '_') + "_preview.jpg"
         return sImgPath
+
+    def sortingGroupId(self):
+        return 3
 
     def suppress(self):
         parentDir = self.parentDir()
@@ -2574,11 +2604,10 @@ class DrcPack(DrcFile):
 
     def _assertPublishable(self, sSrcPackPath, refresh=True):
 
-#        sAbsPath = self.descFilePath()
-#        with open(sAbsPath, "a+b"):
-#            pass
+        latestFile = self.assertLatestFile(refresh=refresh)
+        makePackDescFile(sSrcPackPath)
 
-        return self.assertLatestFile(refresh=refresh)
+        return latestFile
 
     def differsFrom(self, sOtherFilePath):
         return True, ""
@@ -2599,12 +2628,12 @@ class DrcPack(DrcFile):
         args = ["robocopy", osp.normpath(sSrcPackPath), osp.normpath(sAbsPath),
                 "*.*", sDryRun, sNoSummary, "/FFT", "/NDL", "/NJH",
                 "/MIR", "/UNICODE", "/DCOPY:T"]
+
         sCmd = subprocess.list2cmdline((a for a in args if a))
         print sCmd
         print u"\nCopying '{}'\n     to '{}'".format(sSrcPackPath, sAbsPath)
 
         retCode = subprocess.call(sCmd)
-
         if retCode > 7:
             raise RuntimeError("robocopy failed with status: {}".format(retCode))
 
@@ -2616,4 +2645,8 @@ class DrcPack(DrcFile):
     def hasChildren(self):
         return True
 
+    def iconSource(self):
+        return absIconPath("package_folder.png")
 
+    def sortingGroupId(self):
+        return 2

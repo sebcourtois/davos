@@ -12,12 +12,14 @@ from pytd.gui.dialogs import confirmDialog, promptDialog
 from pytd.util.logutils import logMsg
 from pytd.util.fsutils import  pathSuffixed, pathJoin
 # from pytd.util.logutils import forceLog
-from davos.core.drctypes import DrcFile
 from pytd.util.sysutils import toStr#, hostApp
 from pytd.util.qtutils import setWaitCursor
-from davos.core.damtypes import DamAsset
 from pytd.util.fsutils import topmostFoundDir
 from pytd.util.sysutils import hostApp
+
+from davos.gui.utils import choosePackages
+from davos.core.drctypes import DrcFile, DrcPack
+from davos.core.damtypes import DamAsset
 
 from davos.tools import create_dirs_n_files
 
@@ -78,7 +80,7 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Update To Latest Version", "menu": "Advanced", "fnc":self.updateToLatest  , "dev":False},
         { "label":"separator"           , "menu": "Advanced"},
         { "label":"Remove Selected"     , "menu": "Advanced", "fnc":self.removeItems        , "dev":True},
-        { "label":"Publish To Shotgun"  , "menu": "Advanced", "fnc":self.publishSgVersions  , "dev":True},
+        { "label":"Make Shotgun Version", "menu": "Advanced", "fnc":self.publishSgVersions  , "dev":True},
 
         { "label":"separator"           , "menu": "Main"},
         { "label":"Log Data"            , "menu": "DrcEntry", "fnc":self.logData            , "dev":True},
@@ -188,6 +190,8 @@ class BrowserContextMenu(BaseContextMenu):
 
         versionFiles = list(item._metaobj for item in itemList)
         self.model()._metamodel.publishSgVersions(versionFiles)
+
+    publishSgVersions.auth_types = ["DrcFile"]
 
     @setWaitCursor
     def refreshItems(self, *itemList, **kwargs):
@@ -312,17 +316,13 @@ class BrowserContextMenu(BaseContextMenu):
 
         pubFile.publishVersion(sSrcFilePath, autoLock=True)
 
-    def chooseRegularVersion(self, curPubFile):
+    def chooseRegularVersion(self, rcEntry):
 
-        sExt = osp.splitext(curPubFile.name)[1]
-        if not sExt:
-            raise ValueError('File has no extension: {}'.format(curPubFile))
+        proj = rcEntry.library.project
+        curPrivDir = rcEntry.getPrivateDir(weak=True)
+        sStartDirPath = topmostFoundDir(curPrivDir.absPath())
 
-        proj = curPubFile.library.project
-        curPrivDir = curPubFile.getPrivateDir(weak=True)
-        sChoiceDirPath = topmostFoundDir(curPrivDir.absPath())
-
-        sPrevSrcFilePath = curPubFile.sourceFile
+        sPrevSrcFilePath = rcEntry.sourceFile
         if sPrevSrcFilePath:
             sFoundDirPath = ""
             prevSrcLib = proj.libraryFromPath(sPrevSrcFilePath, anyUser=True)
@@ -333,13 +333,21 @@ class BrowserContextMenu(BaseContextMenu):
                 if curSrcLib.owner == prevSrcLib.owner:
                     sFoundDirPath = topmostFoundDir(sPrevSrcFilePath)
             if sFoundDirPath:
-                sChoiceDirPath = sFoundDirPath
+                sStartDirPath = sFoundDirPath
 
-        sSrcFilePath, _ = QFileDialog.getOpenFileName(self.view,
-                                                      "Select a file to publish...",
-                                                      sChoiceDirPath,
-                                                      "File (*{})".format(sExt))
-        return sSrcFilePath
+        if isinstance(rcEntry, DrcPack):
+            sNewVersPath = choosePackages(self.view, "Select a package to publish...",
+                                           sStartDirPath, selectMode="single")
+        elif isinstance(rcEntry, DrcFile):
+            sExt = osp.splitext(rcEntry.name)[1]
+            sNewVersPath = QFileDialog.getOpenFileName(self.view,
+                                                       "Select a file to publish...",
+                                                       sStartDirPath,
+                                                       "File (*{})".format(sExt))[0]
+        else:
+            raise TypeError("Sorry, cannot publish a {}.".format(type(rcEntry)))
+
+        return sNewVersPath
 
     def __publishFiles(self, pubDir):
 
@@ -350,12 +358,26 @@ class BrowserContextMenu(BaseContextMenu):
                           icon="information")
             return
 
-        sFilePathList = self.chooseFiles(pubDir)
-        if not sFilePathList:
-            logMsg("Cancelled !", warning=True)
+        sRes = confirmDialog(title="DO YOU WANT TO...",
+                                 message="publish ?",
+                                 button=["Files", "Packages", "Cancel"],
+                                 defaultButton="Cancel",
+                                 cancelButton="Cancel",
+                                 dismissString="Cancel",
+                                 icon="question")
+        if sRes == "Cancel":
+            logMsg("Canceled !", warning=True)
+            return
+        elif sRes == "Files":
+            sSrcPathList = self.chooseFiles(pubDir)
+        elif sRes == "Packages":
+            sSrcPathList = self.choosePacks(pubDir)
+
+        if not sSrcPathList:
+            logMsg("No {} selected: Canceled.".format(sRes.lower()), warning=True)
             return
 
-        for sSrcFilePath in sFilePathList:
+        for sSrcFilePath in sSrcPathList:
             print pubDir.publishFile(sSrcFilePath, autoLock=True, autoUnlock=True)
 
         pubDir.refresh(children=True)
@@ -368,6 +390,13 @@ class BrowserContextMenu(BaseContextMenu):
                                                         sStartDirPath,
                                                         "Files (*.*)")
         return sFilePathList
+
+    def choosePacks(self, pubDir):
+
+        sStartDirPath = topmostFoundDir(pubDir.getHomonym("private", weak=True).absPath())
+        sPackPathList = choosePackages(self.view, "Select packages to publish...",
+                                       sStartDirPath, selectMode="multi")
+        return sPackPathList
 
     def createNewDirectory(self, *itemList):
 

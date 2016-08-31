@@ -61,17 +61,17 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Edit"                , "menu": "Main"    , "fnc":self.editFile, "history":True    },
         { "label":"Publish..."          , "menu": "Main"    , "fnc":self.doPublish , "history":True  },
 
-        { "label":"Off"                 , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[False]},
-        { "label":"On"                  , "menu": "Set Lock", "fnc":self.setFilesLocked     , "args":[True] },
-        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock     , "dev":True    },
+        { "label":"Off"                 , "menu": "Set Lock", "fnc":self.setFilesLocked, "args":[False]},
+        { "label":"On"                  , "menu": "Set Lock", "fnc":self.setFilesLocked, "args":[True] },
+        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock, "dev":True    },
         { "label":"separator"           , "menu": "Main"},
 
         { "label":"Shotgun Page"        , "menu": "Go To"   , "fnc":self.showShotgunPage                },
         { "label":"Private Location"    , "menu": "Go To"   , "fnc":self.showPrivateLocation            },
-        { "label":"Public Location"     , "menu": "Go To"   , "fnc":self.showLocation       , "dev":True},
+        { "label":"Public Location"     , "menu": "Go To"   , "fnc":self.showLocation    , "dev":True   },
 
-        { "label":"Custom Folder"       , "menu": "Add New"  , "fnc":self.createNewDirectory        },
-        { "label":"Custom Asset"        , "menu": "Add New"  , "fnc":self.createNewAsset , "dev":True},
+        { "label":"Custom Folder"       , "menu": "Add New"  , "fnc":self.createNewDirectory            },
+        { "label":"Custom Asset"        , "menu": "Add New"  , "fnc":self.createNewAsset , "dev":True   },
 
         { "label":"Add New Entity Folder...", "menu": "Shotgun", "fnc":self.createDirsAndFiles, "kwargs":{"update":False}},
         { "label":"Update Entity Folders..." , "menu": "Shotgun", "fnc":self.createDirsAndFiles , "kwargs":{"update":True}},
@@ -97,11 +97,10 @@ class BrowserContextMenu(BaseContextMenu):
         action.setChecked(proj.mayaLoadReferences)
 
     def setMayaLoadReferences(self, *itemList, **kwargs):
-
         proj = self.model()._metamodel
         proj.mayaLoadReferences = kwargs["checked"]
 
-    setMayaLoadReferences.auth_types = ("DrcFile",)
+    setMayaLoadReferences.act_on_types = ("?rcFile",)
 
     def editFile(self, *itemList):
 
@@ -114,7 +113,7 @@ class BrowserContextMenu(BaseContextMenu):
         finally:
             proj.mayaLoadReferences = True
 
-    editFile.auth_types = ("DrcFile",)
+    editFile.act_on_types = ("?rcFile",)
 
     def openFile(self, *itemList):
 
@@ -126,7 +125,7 @@ class BrowserContextMenu(BaseContextMenu):
         finally:
             proj.mayaLoadReferences = True
 
-    openFile.auth_types = ("DrcFile",)
+    openFile.act_on_types = ("?rcFile",)
 
     def importFiles(self, *itemList):
 
@@ -159,7 +158,7 @@ class BrowserContextMenu(BaseContextMenu):
         finally:
             proj.mayaLoadReferences = True
 
-    importFiles.auth_types = ("DrcFile",)
+    importFiles.act_on_types = ("?rcFile",)
 
     def setFilesLocked(self, bLock, *itemList):
 
@@ -174,7 +173,7 @@ class BrowserContextMenu(BaseContextMenu):
 
         return True
 
-    setFilesLocked.auth_types = ["DrcFile"]
+    setFilesLocked.act_on_types = ("?rcFile", "?rcPack")
 
     def breakFilesLock(self, *itemList):
         drcFiles = tuple(item._metaobj for item in itemList)
@@ -184,14 +183,14 @@ class BrowserContextMenu(BaseContextMenu):
             if drcFile.setLocked(False, force=True):
                 logMsg('{0} {1}.'.format("Lock broken:", drcFile))
 
-    breakFilesLock.auth_types = ["DrcFile"]
+    breakFilesLock.act_on_types = ("?rcFile", "?rcPack")
 
     def publishSgVersions(self, *itemList):
 
         versionFiles = list(item._metaobj for item in itemList)
         self.model()._metamodel.publishSgVersions(versionFiles)
 
-    publishSgVersions.auth_types = ["DrcFile"]
+    publishSgVersions.act_on_types = ("?rcFile",)
 
     @setWaitCursor
     def refreshItems(self, *itemList, **kwargs):
@@ -279,7 +278,7 @@ class BrowserContextMenu(BaseContextMenu):
         else:
             self.__publishFiles(pubEntry)
 
-    doPublish.auth_types = ("DrcFile", "DrcDir")
+    doPublish.act_on_types = ("?rcFile", "?rcPack", "?rcDir")
 
     def __publishEditedVersion(self, pubFile):
 
@@ -322,16 +321,16 @@ class BrowserContextMenu(BaseContextMenu):
         curPrivDir = rcEntry.getPrivateDir(weak=True)
         sStartDirPath = topmostFoundDir(curPrivDir.absPath())
 
-        sPrevSrcFilePath = rcEntry.sourceFile
-        if sPrevSrcFilePath:
+        sPrevSrcPath = osp.dirname(rcEntry.sourceFile)
+        if sPrevSrcPath:
             sFoundDirPath = ""
-            prevSrcLib = proj.libraryFromPath(sPrevSrcFilePath, anyUser=True)
+            prevSrcLib = proj.libraryFromPath(sPrevSrcPath, anyUser=True)
             if not prevSrcLib:
-                sFoundDirPath = topmostFoundDir(sPrevSrcFilePath)
+                sFoundDirPath = topmostFoundDir(sPrevSrcPath)
             else:
                 curSrcLib = curPrivDir.library
                 if curSrcLib.owner == prevSrcLib.owner:
-                    sFoundDirPath = topmostFoundDir(sPrevSrcFilePath)
+                    sFoundDirPath = topmostFoundDir(sPrevSrcPath)
             if sFoundDirPath:
                 sStartDirPath = sFoundDirPath
 
@@ -431,13 +430,15 @@ class BrowserContextMenu(BaseContextMenu):
         os.mkdir(pathJoin(pubDir.absPath(), sDirName.strip().replace(" ", "_")))
         pubDir.refresh(children=True)
 
+    createNewDirectory.act_on_types = ("?rcDir",)
+
     def createDirsAndFiles(self, *itemList, **kwargs):
 
         drcDirList = tuple(item._metaobj for item in itemList)
 
         create_dirs_n_files.launch(drcDirList, dryRun=False, dialogParent=self.view, **kwargs)
 
-    createDirsAndFiles.auth_types = ["DrcDir"]
+    createDirsAndFiles.act_on_types = ("?rcDir",)
 
     def showShotgunPage(self, *itemList):
 
@@ -562,7 +563,7 @@ class BrowserContextMenu(BaseContextMenu):
             astDir.parentDir().refresh(children=True)
             astDir.setSyncRules(astDir.syncRules)
 
-    createNewAsset.auth_types = ("DrcDir",)
+    createNewAsset.act_on_types = ("?rcDir",)
 
     def createPrivateDirs(self, *itemList):
 
@@ -571,7 +572,7 @@ class BrowserContextMenu(BaseContextMenu):
         for drcDir in entryList:
             drcDir.getHomonym("private", create=True)
 
-    createPrivateDirs.auth_types = ("DrcDir",)
+    createPrivateDirs.act_on_types = ("?rcDir",)
 
     def updateToLatest(self, *itemList):
 
@@ -579,7 +580,7 @@ class BrowserContextMenu(BaseContextMenu):
         for drcFile in drcFileList:
             drcFile.updateToLatestVersion(prompt=True)
 
-    updateToLatest.auth_types = ("DrcFile",)
+    updateToLatest.act_on_types = ("?rcFile", "?rcPack")
 
     def logData(self, *itemList):
 

@@ -4,10 +4,8 @@ import os
 from datetime import datetime
 
 from pytd.util.logutils import logMsg#, forceLog
-from pytd.util.sysutils import chunkate, toStr
-
+from pytd.util.sysutils import chunkate, toStr, str_
 #from .utils import damasServerPort
-
 
 class DummyDbCon(object):
 
@@ -373,25 +371,30 @@ class DbNode(object):
         print self.dataRepr(*fields)
 
     def dataRepr(self, *fields):
+
         bFilter = True if fields else False
-        s = u'{'
-        for k, v in sorted(self._data.iteritems(), key=lambda x:x[0]):
+
+        dataItems = [("id_", self.id_)]
+        dataItems.extend(sorted(self._data.iteritems(), key=lambda x:x[0]))
+
+        s = '{'
+        for k, v in dataItems:
 
             if bFilter and (k not in fields):
                 continue
 
-            sValType = type(v).__name__
+            sTypeName = type(v).__name__
 
             if k in ("time", "ino_write") or k.startswith("synced_"):
                 try:
                     v = datetime.fromtimestamp(int(v) / 1000).strftime("%Y-%m-%d %H:%M:%S")
                 except Exception as e:
                     logMsg(toStr(e))
+            elif isinstance(v, unicode):
+                v = str_(v)
 
-            s += u"\n<{}> {}: {}".format(sValType, k, v)
-
-        s += u"\n<{}> {}: {}".format(type(self.id_).__name__, "id_", self.id_)
-        return (s + u'\n}')
+            s += "\n<{}> {}: {}".format(sTypeName, k, v)
+        return (s + '\n}')
 
     def __getattr__(self, name):
 

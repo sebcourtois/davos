@@ -417,16 +417,16 @@ class DamProject(object):
             return False
 
         bPatternOk = False
-        sPatterns = self.getVar("project", "editable_file_patterns", ())
-        for sPatt in sPatterns:
-            if fnmatch(sFileName, sPatt):
+        sPatrnList = self.getVar("project", "editable_file_patterns", ())
+        for sPatrn in sPatrnList:
+            if fnmatch(sFileName, sPatrn):
                 bPatternOk = True
                 break
 
         if not bPatternOk:
             if assertion:
                 raise EnvironmentError("Not in project's editable files: {}."
-                                       .format(" ".join(sPatterns)))
+                                       .format(" ".join(sPatrnList)))
             return False
 
         drcEntry = self.entryFromPath(sAbsPath, dbNode=False)

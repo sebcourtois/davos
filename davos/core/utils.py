@@ -186,7 +186,7 @@ def isPack(p):
     return False
 
 ICON_DIR_PATH = ""
-def absIconPath(sRelPath):
+def mkIconPath(sRelPath):
     
     global ICON_DIR_PATH
 
@@ -197,34 +197,40 @@ def absIconPath(sRelPath):
 
     return pathJoin(ICON_DIR_PATH, sRelPath)
 
-def makePackDescFile(sPackDirPath):
+def writePackContent(sPackDirPath, **kwargs):
+
+    packStat = kwargs.pop("packStat", None)
 
     sPackDirPath = pathNorm(sPackDirPath)
-    packStat = os.stat(sPackDirPath)
 
-    if not isDirStat(packStat):
-        raise EnvironmentError("Path NOT a directory: '{}'".format(sPackDirPath))
+    if not packStat:
+        packStat = os.stat(sPackDirPath)
 
-    if not isPack(sPackDirPath):
-        raise EnvironmentError("Directory NOT a package (must end with '_pkg'): '{}'"
-                               .format(sPackDirPath))
+        if not isDirStat(packStat):
+            raise EnvironmentError("Path NOT a directory: '{}'".format(sPackDirPath))
 
-    sDescFilePath = pathJoin(sPackDirPath, "_package.json")
+        if not isPack(sPackDirPath):
+            raise EnvironmentError("Directory NOT a package (must end with '_pkg'): '{}'"
+                                   .format(sPackDirPath))
+
+    sJsonPath = mkPackContentPath(sPackDirPath)
 
     iMtime = 0
-    if not osp.exists(sDescFilePath):
+    if not osp.exists(sJsonPath):
         iMtime = packStat.st_mtime
         iAtime = packStat.st_atime
 
     try:
         dirContent = parseDirContent(sPackDirPath)
-        jsonWrite(sDescFilePath, dirContent)
+        jsonWrite(sJsonPath, dirContent)
     finally:
         if iMtime:
             os.utime(sPackDirPath, (iAtime, iMtime))
 
-    return sDescFilePath
+    return dirContent
 
+def readPackContent(sPackDirPath):
+    return jsonRead(mkPackContentPath(sPackDirPath))
 
-def readPackInfos(sPackDirPath):
-    return jsonRead(pathJoin(sPackDirPath, "_package.json"))
+def mkPackContentPath(sPackDirPath):
+    return pathJoin(sPackDirPath, "_package.json")

@@ -34,11 +34,12 @@ from davos.core.drcproperties import DrcMetaObject
 from davos.core.drcproperties import DrcEntryProperties, DrcFileProperties
 
 from davos.core.locktypes import LockFile
-from davos.core.utils import promptForComment, makePackDescFile, readPackInfos
+from davos.core.utils import promptForComment
+from davos.core.utils import writePackContent, readPackContent, mkPackContentPath
 from davos.core.utils import versionFromName
 from davos.core.utils import mkVersionSuffix
 from davos.core.utils import splitStep
-from davos.core.utils import isPack, absIconPath
+from davos.core.utils import isPack, mkIconPath
 
 
 from pytd.util import fsutils
@@ -324,6 +325,16 @@ class DrcEntry(DrcMetaObject):
 
     def contextFromPath(self):
         return self.library.project.contextFromPath(self)
+
+    def lastModifiedTime(self):
+        return self._qfileinfo.lastModified()
+
+    def setUtime(self, t, **kwargs):
+        sAbsPath = kwargs.get("otherPath", self.absPath())
+        os.utime(sAbsPath, (t, t))
+
+    def size(self):
+        return self._qfileinfo.size()
 
     ''
     #=======================================================================
@@ -722,7 +733,7 @@ class DrcEntry(DrcMetaObject):
 
         sAccessor = '_qfileinfo'
 
-        if (sAttrName == sAccessor) and  not hasattr(self, sAccessor):
+        if (sAttrName == sAccessor) and not hasattr(self, sAccessor):
             s = "'{}' object has no attribute '{}'.".format(type(self).__name__, sAttrName)
             raise AttributeError(s)
 
@@ -758,7 +769,7 @@ class DrcDir(DrcEntry):
                 raise TypeError("Cannot publish a simple directory: '{}'"
                                 .format(sNewVersPath))
             else:
-                iSrcSize = readPackInfos(sNewVersPath)["dir_size"]
+                iSrcSize = writePackContent(sNewVersPath)["dir_size"]
         elif isFileStat(fsStat):
             sExt = osp.splitext(sNewVersPath)[1]
             if not sExt:
@@ -784,6 +795,7 @@ class DrcDir(DrcEntry):
             pubEntry = self.getChildFile(sFilename, weak=True)
             if bIsDir:
                 os.makedirs(pubEntry.absPath())
+                writePackContent(pubEntry.absPath())
             else:
                 with open(pubEntry.absPath(), 'w'): pass
             bCreated = True
@@ -838,6 +850,9 @@ class DrcDir(DrcEntry):
 
     def sortingGroupId(self):
         return 1
+
+    def size(self):
+        return 0
 
     ''
     #=======================================================================
@@ -1463,7 +1478,7 @@ Current file {cmp} than latest version !
                 if hostApp() and qtGuiApp():
                     privFile = self.choosePrivateFileToEdit()
                 else:
-                    privFile = self.getLatestEditFile()
+                    privFile = self.lastEditFile()
                 return privFile, bCopied
             elif existing == 'fail':
                 raise RuntimeError("Private file already exists: '{}'"
@@ -1618,7 +1633,7 @@ Current file {cmp} than latest version !
 
         return fileList
 
-    def getLatestEditFile(self):
+    def lastEditFile(self):
 
         privDir = self.getPrivateDir()
         if not privDir:
@@ -1745,7 +1760,7 @@ Current file {cmp} than latest version !
 
         return self.publishVersion(privFile.absPath(), assertions=False, **kwargs)
 
-    def publishVersion(self, sSrcFilePath, **kwargs):
+    def publishVersion(self, sNewVersPath, **kwargs):
 
         proj = self.library.project
 
@@ -1759,16 +1774,16 @@ Current file {cmp} than latest version !
         newVersFile = None
 
         if bAssertions:
-            self._assertPublishable(sSrcFilePath)
+            self._assertPublishable(sNewVersPath)
 
-        bDifferent, sSrcChecksum = self.differsFrom(sSrcFilePath)
+        bDifferent, sSrcChecksum = self.differsFrom(sNewVersPath)
         if (not bDifferent) and bSkipIfSame:
             logMsg("Skipping version of {0}: Same file.".format(self))
             return newVersFile, sgVersion
 
         # first, get all needed infos from user or inputs
         try:
-            prePublishInfos = self.beginPublish(sSrcFilePath, **kwargs)
+            prePublishInfos = self.beginPublish(sNewVersPath, **kwargs)
             if prePublishInfos is None:
                 return newVersFile, sgVersion
 
@@ -1797,7 +1812,7 @@ Current file {cmp} than latest version !
 
         # create DbNode and DrcFile for new version.
         try:
-            newVersFile = self._createVersion(sSrcFilePath, iNextVers, sComment,
+            newVersFile = self._createVersion(sNewVersPath, iNextVers, sComment,
                                               saveChecksum=bSaveChecksum,
                                               checksum=sSrcChecksum,
                                               sourceSize=iSrcSize)
@@ -1838,9 +1853,9 @@ Continue publishing WITHOUT Shotgun Version ??"
         # copy source file as new version file
         while True:
             try:
-                iUtcStamp = toTimestamp(newVersFile.dbMtime)
-                os.utime(sSrcFilePath, (iUtcStamp, iUtcStamp))
-                newVersFile.makeCopyOf(sSrcFilePath)
+                utcTime = toTimestamp(newVersFile.dbMtime)
+                self.setUtime(utcTime, otherPath=sNewVersPath)
+                newVersFile.makeCopyOf(sNewVersPath)
                 newVersFile._dbnode.setField("ongoing_copy", None)
             except Exception as e:
                 sMsg = "Failed to copy new version file: '{}'\n\n".format(newVersFile.name)
@@ -1886,7 +1901,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                     try:
                         if bInPlaceCopy:
                             bUndoable = False
-                        self.makeCopyOf(sSrcFilePath, overwrite=True,
+                        self.makeCopyOf(sNewVersPath, overwrite=True,
                                         in_place=bInPlaceCopy)
                     except:
                         data = {"ongoing_copy":None}
@@ -1897,7 +1912,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                     else:
                         dbnode.setField("ongoing_copy", None)
                 else:
-                    os.utime(sAbsPath, (iUtcStamp, iUtcStamp))
+                    self.setUtime(utcTime)
 
             except Exception as e:
                 sMsg = "Failed to update head file: '{}'\n\n".format(self.name)
@@ -1933,7 +1948,7 @@ Continue publishing WITHOUT Shotgun Version ??"
 
         return newVersFile, sgVersion
 
-    def beginPublish(self, sSrcFilePath, comment="", autoLock=False, version=None,
+    def beginPublish(self, sNewVersPath, comment="", autoLock=False, version=None,
                      sgTask=None, withSgVersion=True, checkLock=True, sgVersionData=None):
         logMsg(log='all')
 
@@ -2015,9 +2030,9 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         return versionFile, sgVersion
 
-    def _assertPublishable(self, sSrcFilePath, refresh=True):
+    def _assertPublishable(self, sNewVersPath, refresh=True):
 
-        sSrcExt = osp.splitext(sSrcFilePath)[1].lower()
+        sSrcExt = osp.splitext(sNewVersPath)[1].lower()
         sCurExt = osp.splitext(self.name)[1].lower()
         if sSrcExt != sCurExt:
             raise EnvironmentError("Bad file extension: Expected '{}', got '{}'"
@@ -2136,7 +2151,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 #                                 .format(sStatusCode, sValidStatusList))
         return sgVersionData
 
-    def _createVersion(self, sSrcFilePath, iVersion, sComment,
+    def _createVersion(self, sNewVersPath, iVersion, sComment,
                           saveChecksum=False, checksum="", sourceSize=None):
 
         versionFile = self.getVersionFile(iVersion, weak=True)
@@ -2149,7 +2164,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         if saveChecksum:
             if not checksum:
-                sNewChecksum = sha1HashFile(sSrcFilePath)
+                sNewChecksum = sha1HashFile(sNewVersPath)
             else:
                 sNewChecksum = checksum
 
@@ -2157,16 +2172,16 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                 versionFile._setPrpty("checksum", sNewChecksum, write=False)
 
         versionFile._setPrpty("comment", sComment, write=False)
-        versionFile._setPrpty("sourceFile", sSrcFilePath, write=False)
+        versionFile._setPrpty("sourceFile", sNewVersPath, write=False)
         #versionFile._setPrpty("author", sLoggedUser, write=False)
         versionFile._setPrpty("currentVersion", iVersion, write=False)
 
         iSrcSize = sourceSize
         if iSrcSize is None:
-            if isPack(sSrcFilePath):
-                iSrcSize = readPackInfos(sSrcFilePath)["dir_size"]
+            if isPack(sNewVersPath):
+                iSrcSize = readPackContent(sNewVersPath)["dir_size"]
             else:
-                iSrcSize = osp.getsize(sSrcFilePath)
+                iSrcSize = osp.getsize(sNewVersPath)
 
         versionFile._setPrpty("sourceSize", iSrcSize, write=False)
 
@@ -2600,12 +2615,16 @@ class DrcPack(DrcFile):
     propertiesDct = dict(propertiesDctItems)
 
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
+
+        self.__contentInfo = None
+        self.__contentInfoMtime = None
+
         super(DrcPack, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
 
     def _assertPublishable(self, sSrcPackPath, refresh=True):
 
         latestFile = self.assertLatestFile(refresh=refresh)
-        makePackDescFile(sSrcPackPath)
+        writePackContent(sSrcPackPath)
 
         return latestFile
 
@@ -2626,8 +2645,12 @@ class DrcPack(DrcFile):
         sNoSummary = "/NJS" if not bSummary else ""
 
         args = ["robocopy", osp.normpath(sSrcPackPath), osp.normpath(sAbsPath),
-                "*.*", sDryRun, sNoSummary, "/FFT", "/NDL", "/NJH",
-                "/MIR", "/UNICODE", "/DCOPY:T"]
+                "*.*", sDryRun, sNoSummary, "/FFT", "/NDL", "/NJH", "/MIR",
+                "/UNICODE", "/DCOPY:T", "/R:0",
+                "/IS", "/IT",
+                "/XF", "Thumbs.db",
+                "/XD", ".*"
+                ]
 
         sCmd = subprocess.list2cmdline((a for a in args if a))
         print sCmd
@@ -2639,14 +2662,53 @@ class DrcPack(DrcFile):
 
         return retCode
 
-    def descFilePath(self):
-        return pathJoin(self.absPath(), "_package.json")
+    def lastModifiedTime(self):
+        try:
+            fsStat = os.stat(self.contentFilePath())
+        except OSError:
+            return 0
+        return fsStat.st_mtime
+
+    def setUtime(self, t, **kwargs):
+        sAbsPath = kwargs.get("otherPath", self.absPath())
+        os.utime(mkPackContentPath(sAbsPath), (t, t))
+        os.utime(sAbsPath, (t, t))
+
+    def size(self):
+        return self.contentInfo().get("dir_size", 0)
+
+    def contentInfo(self):
+        try:
+            fsStat = os.stat(self.contentFilePath())
+        except OSError:
+            logMsg("Package file not found: {}."
+                   .format(self.contentFilePath()), warning=True)
+            return {}
+
+        curMtime = fsStat.st_mtime
+        prevMtime = self.__contentInfoMtime
+        curInfo = self.__contentInfo
+
+        if (not curInfo) or (not prevMtime) or (curMtime > prevMtime):
+            if fsStat.st_size:
+                newInfo = readPackContent(self.absPath())
+            else:
+                newInfo = {}
+
+            self.__contentInfo = newInfo
+            self.__contentInfoDate = curMtime
+            return newInfo
+
+        return curInfo
+
+    def contentFilePath(self):
+        return mkPackContentPath(self.absPath())
 
     def hasChildren(self):
         return True
 
     def iconSource(self):
-        return absIconPath("package_folder.png")
+        return mkIconPath("package_folder.png")
 
     def sortingGroupId(self):
         return 2

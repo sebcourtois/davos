@@ -1,0 +1,127 @@
+
+import os
+import logging
+import codecs
+from datetime import datetime
+from itertools import groupby
+
+from tabulate import tabulate
+
+from davos.core.damproject import DamProject
+from pytd.util.fsutils import isFileStat, addEndSlash
+from pytd.gui.itemviews.utils import toDisplayText
+from pytd.util.logutils import logMsg
+from pytd.util.sysutils import timer, reloadModule, unicode_, toTimestamp
+from pytd.util.systypes import MemSize
+from pprint import pprint
+
+
+#reloadModule(p=r"C:\Users\sebcourtois\DEVSPACE\eclipse\quick_dev\quick_tool5.py")
+
+proj = DamProject("zombillenium")
+
+strftime = lambda t: (datetime.fromtimestamp(int(t)).strftime("%Y-%m-%d %H:%M:%S"))
+
+#logger = logging.getLogger("requests.packages.urllib3.connectionpool")
+#if logger:
+#    logger.disabled = False
+
+@timer
+def scan(proj, sDbPath):
+
+    library = proj.libraryFromDbPath(sDbPath)
+
+    dbNodeDct = proj._db.findNodes({"file":{"$regex":"^{}".format(addEndSlash(sDbPath))},
+                                    "source_size":{"$exists":True}}, asDict=True)
+
+    sortKey = lambda n: n._data["#parent"] + "_" + n.name
+    dbVersIter = (n for n in dbNodeDct.itervalues() if ("#parent" in n._data))
+    dbVersList = sorted(dbVersIter, key=sortKey, reverse=True)
+    grpIter = groupby(dbVersList, key=lambda n: n._data["#parent"])
+    #for k, g in grpIter:
+    #    vn = next(g)
+    #    hn = dbNodeDct.get(vn.getField("#parent"))
+    #    if int(vn.version) != int(hn.version):
+    #        print vn.version, hn.version, hn.file
+    dbNodeList = tuple(next(g) for _, g in grpIter)
+
+    numNodes = len(dbNodeList)
+    foundList = numNodes * [None]
+    errorList = []
+    for i, n in enumerate(dbNodeList):
+
+        print "checking {}/{}: {}".format(i + 1, numNodes, n.file)
+
+        rcEntry = library.entryFromDbPath(n.file, dbNode=False, assertLibrary=False)
+        if not rcEntry:
+            continue
+
+        rcEntry._cacheDbNode(n)
+
+        if rcEntry.fileSize != rcEntry.sourceSize:
+            foundList[i] = rcEntry
+            continue
+
+        try:
+            n = dbNodeDct[n.getField("#parent")]
+        except KeyError as e:
+            logMsg(e.message, warning=True)
+            errorList.append((rcEntry, e))
+            continue
+
+        rcEntry = library.entryFromDbPath(n.file, dbNode=False, assertLibrary=False)
+        rcEntry._cacheDbNode(n)
+        if rcEntry.fileSize != rcEntry.sourceSize:
+            foundList[i] = rcEntry
+
+    return foundList, errorList, library
+
+foundList, errorList, library = scan(proj, "/zomb/asset/set")
+sLibrary = library.sectionName
+
+CMPS = {-1:"<", 0:"=", 1:">"}
+
+def report(foundList, errorList, sHtmlPath):
+
+    numNodes = len(foundList)
+    foundList = sorted((e for e in foundList if e), key=lambda e:e.dbMtime)
+    table = []
+    for rcEntry in foundList:
+
+        dbnode = rcEntry._dbnode
+        sOnlineTime = strftime(long(dbnode.synced_online) / 1000) if dbnode.synced_online else ""
+
+        texts = map(unicode_, (rcEntry.dbPath(),
+                               rcEntry.author,
+                               rcEntry.origin,
+                               strftime(toTimestamp(rcEntry.dbMtime)),
+                               CMPS.get(cmp(rcEntry.dbMtime, rcEntry.fsMtime)),
+                               strftime(toTimestamp(rcEntry.fsMtime)),
+                               repr(rcEntry.fileSize),
+                               CMPS.get(cmp(rcEntry.fileSize, rcEntry.sourceSize)),
+                               repr(rcEntry.sourceSize),
+                               sOnlineTime,
+                              ))
+        table.append(texts)
+
+    headers = ["file", "author", "site", "published", "", "modified", "current size", "", "source size", "synced online"]
+    print tabulate(table, headers, tablefmt="simple")
+    print len(foundList), "bad on", numNodes, "files - scan errors:", len(errorList)
+
+    sCharset = '<head>\n<meta charset="UTF-8">\n</head>\n'
+    with codecs.open(sHtmlPath, "w", "utf_8") as fo:
+        fo.writelines(sCharset + tabulate(table, headers, tablefmt="html"))
+
+    for rcEntry, e in errorList:
+        print rcEntry.dbPath(), type(e), e.message, toDisplayText(rcEntry.dbMtime)
+
+sHtmlPath = "C:/Users/sebcourtois/Documents/{}_report.html".format(sLibrary)
+report(foundList, errorList, sHtmlPath)
+
+#for rcEntry, e in errorList:
+#    if rcEntry.isVersionFile():
+#        rcEntry.refresh(simple=True)
+#        headId = rcEntry.getHeadFile()._dbnode.id_
+#        print rcEntry._dbnode.getField("#parent"), headId
+#        #rcEntry._dbnode.setField("#parent", headId)
+

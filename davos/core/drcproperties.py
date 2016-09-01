@@ -89,7 +89,7 @@ DrcEntryProperties = (
     'reader':'lastModifiedTime()',
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Modified On',
+    'uiDisplay':'File Modified',
     'uiCategory':'051_File',
     }
 ),
@@ -117,7 +117,7 @@ DrcEntryProperties = (
     'copyable':True,
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
-    'uiDisplay':'Published On',
+    'uiDisplay':'Published',
     'uiCategory':'042_Version',
     }
 ),

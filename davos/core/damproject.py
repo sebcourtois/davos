@@ -6,7 +6,7 @@ from fnmatch import fnmatch
 
 from pytd.util.pyconfparser import PyConfParser
 from pytd.util.logutils import logMsg
-from pytd.util.fsutils import pathJoin, pathResolve, pathNorm, normCase
+from pytd.util.fsutils import pathJoin, pathResolve, pathNorm, normCase, pathEqual
 from pytd.util.fsutils import pathSplitDirs, pathParse, pathRedir, pathStartsWith
 from pytd.util.strutils import findFmtFields
 from pytd.util.sysutils import hostSetEnvFunc, toStr#, getCaller
@@ -659,7 +659,7 @@ class DamProject(object):
             parseRes = None
             sCurPubPath = sPublicPath
             numCurPubDirs = numPubDirs
-            while (not sFoundRcName) and normCase(sCurPubPath) != normCase(pubLib.absPath()):
+            while (not sFoundRcName) and (not pathEqual(sCurPubPath, pubLib.absPath())):
 
                 for sRcName, sRcPath in sRcPathList:
                     numRcDirs = len(pathSplitDirs(sRcPath))

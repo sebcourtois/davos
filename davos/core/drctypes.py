@@ -41,7 +41,6 @@ from davos.core.utils import mkVersionSuffix
 from davos.core.utils import splitStep
 from davos.core.utils import isPack, mkIconPath
 
-
 from pytd.util import fsutils
 
 copyFile = setWaitCursor(fsutils.copyFile)
@@ -749,7 +748,8 @@ class DrcEntry(DrcMetaObject):
         if not isinstance(other, self.__class__):
             return cmp(1 , None)
 
-        return cmp(normCase(self.absPath()) , normCase(other.absPath()))
+        return cmp(pathNorm(self.absPath(), case=True) ,
+                   pathNorm(other.absPath(), case=True))
 
 
 class DrcDir(DrcEntry):
@@ -2429,7 +2429,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         sDirPath = self.absDirPath()
         sDirList = pathSplitDirs(sDirPath)
 
-        if osp.normcase(sDirList[-1]) == osp.normcase(sVersionDirName):
+        if pathEqual(sDirList[-1], sVersionDirName):
             return sDirPath
 
         return pathJoin(self.absDirPath(), sVersionDirName)

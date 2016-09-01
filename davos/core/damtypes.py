@@ -6,7 +6,7 @@ from fnmatch import fnmatch
 from collections import OrderedDict
 
 from pytd.util.fsutils import iterPaths, ignorePatterns, copyFile, pathNorm
-from pytd.util.fsutils import normCase, pathRedir
+from pytd.util.fsutils import normCase, pathRedir, pathEqual
 from pytd.util.external import parse
 from pytd.util.sysutils import qtGuiApp, argToTuple
 from pytd.util.strutils import assertChars
@@ -145,11 +145,11 @@ class DamEntity(object):
         else:
             pubEntry = drcEntry.getPublicFile(fail=True, dbNode=False)
 
-        sPublicPath = normCase(pubEntry.absPath())
+        sPublicPath = pubEntry.absPath()
 
         pathIter = proj.iterRcPaths("public", self.confSection, tokens=vars(self))
         for sVar, sPath in pathIter:
-            if normCase(sPath) == sPublicPath:
+            if pathEqual(sPath, sPublicPath):
                 return sVar, sPath
 
     def parentEntity(self):

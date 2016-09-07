@@ -76,12 +76,15 @@ def scan(proj, sDbPath):
 
     return foundList, errorList, library
 
-foundList, errorList, library = scan(proj, "/zomb/asset/set")
+foundList, errorList, library = scan(proj, "/zomb/shot")
 sLibrary = library.sectionName
 
 CMPS = {-1:"<", 0:"=", 1:">"}
 
 def report(foundList, errorList, sHtmlPath):
+
+    def _u(v):
+        return unicode_(v) if isinstance(v, basestring) else v
 
     numNodes = len(foundList)
     foundList = sorted((e for e in foundList if e), key=lambda e:e.dbMtime)
@@ -91,17 +94,17 @@ def report(foundList, errorList, sHtmlPath):
         dbnode = rcEntry._dbnode
         sOnlineTime = strftime(long(dbnode.synced_online) / 1000) if dbnode.synced_online else ""
 
-        texts = map(unicode_, (rcEntry.dbPath(),
-                               rcEntry.author,
-                               rcEntry.origin,
-                               strftime(toTimestamp(rcEntry.dbMtime)),
-                               CMPS.get(cmp(rcEntry.dbMtime, rcEntry.fsMtime)),
-                               strftime(toTimestamp(rcEntry.fsMtime)),
-                               repr(rcEntry.fileSize),
-                               CMPS.get(cmp(rcEntry.fileSize, rcEntry.sourceSize)),
-                               repr(rcEntry.sourceSize),
-                               sOnlineTime,
-                              ))
+        texts = map(_u, (rcEntry.dbPath(),
+                         rcEntry.author,
+                         rcEntry.origin,
+                         strftime(toTimestamp(rcEntry.dbMtime)),
+                         CMPS.get(cmp(rcEntry.dbMtime, rcEntry.fsMtime)),
+                         strftime(toTimestamp(rcEntry.fsMtime)),
+                         repr(rcEntry.fileSize),
+                         CMPS.get(cmp(rcEntry.fileSize, rcEntry.sourceSize)),
+                         repr(rcEntry.sourceSize),
+                         sOnlineTime,
+                         ))
         table.append(texts)
 
     headers = ["file", "author", "site", "published", "", "modified", "current size", "", "source size", "synced online"]

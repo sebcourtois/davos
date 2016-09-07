@@ -15,7 +15,7 @@ from PySide.QtCore import QDir
 
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg, forceLog
-from pytd.util.fsutils import pathJoin, pathSuffixed, normCase
+from pytd.util.fsutils import pathJoin, pathSuffixed, normCase, sameFile
 from pytd.util.fsutils import isFileStat, isDirStat
 from pytd.util.fsutils import addEndSlash, pathNorm, pathRename, pathEqual
 from pytd.util.fsutils import pathRedir, pathSplitDirs
@@ -29,19 +29,22 @@ from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer
 from pytd.util.sysutils import toTimestamp, inDevMode, getCaller
 from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
+from pytd.util.utiltypes import OrderedTree
+
 
 from davos.core.drcproperties import DrcMetaObject
 from davos.core.drcproperties import DrcEntryProperties, DrcFileProperties
 
 from davos.core.locktypes import LockFile
 from davos.core.utils import promptForComment
-from davos.core.utils import writePackContent, readPackContent, mkPackContentPath
+from davos.core.utils import writePackContent, readPackContent, mkPackFilePath
 from davos.core.utils import versionFromName
 from davos.core.utils import mkVersionSuffix
 from davos.core.utils import splitStep
 from davos.core.utils import isPack, mkIconPath
 
 from pytd.util import fsutils
+from tempfile import _get_candidate_names
 
 copyFile = setWaitCursor(fsutils.copyFile)
 shutilCopy2 = setWaitCursor(shutil.copy2)
@@ -329,7 +332,7 @@ class DrcEntry(DrcMetaObject):
         return self._qfileinfo.lastModified()
 
     def setUtime(self, t, **kwargs):
-        sAbsPath = kwargs.get("otherPath", self.absPath())
+        sAbsPath = kwargs.get("sourcePath", self.absPath())
         os.utime(sAbsPath, (t, t))
 
     def size(self):
@@ -507,21 +510,22 @@ class DrcEntry(DrcMetaObject):
 
     def deleteDbNode(self):
 
-        cachedDbNodes = self.library._cachedDbNodes
-
-        dbCacheKey = self.getDbCacheKey()
-        dbNode = cachedDbNodes.get(dbCacheKey)
-        if not dbNode:
+        dbnode = self._dbnode
+        if not dbnode:
+            dbnode = self.loadDbNode()
+        if not dbnode:
             return True
 
-        if not dbNode.delete():
+        if not dbnode.delete():
             return False
 
         print u"delete DbNode of", self
-        del cachedDbNodes[dbCacheKey]
+        del self.library._cachedDbNodes[self.getDbCacheKey()]
         self._dbnode = None
 
         self.refresh(simple=True)
+
+        return True
 
     ''
     #=======================================================================
@@ -769,7 +773,7 @@ class DrcDir(DrcEntry):
                 raise TypeError("Cannot publish a simple directory: '{}'"
                                 .format(sNewVersPath))
             else:
-                iSrcSize = writePackContent(sNewVersPath)["dir_size"]
+                iSrcSize = writePackContent(sNewVersPath, packStat=fsStat)["dir_size"]
         elif isFileStat(fsStat):
             sExt = osp.splitext(sNewVersPath)[1]
             if not sExt:
@@ -783,42 +787,41 @@ class DrcDir(DrcEntry):
         sComment = kwargs.pop("comment", "updated")
         bDryRun = kwargs.pop("dryRun", False)
 
-        versionFile = None
+        versFile = None
         bCreated = False
-        pubEntry = self.getChildFile(sFilename, weak=bDryRun)
+        pubFile = self.getChildFile(sFilename, weak=bDryRun)
         if bDryRun:
-            return pubEntry, versionFile
+            return pubFile, versFile
 
-        if not pubEntry:
+        if not pubFile:
             if sComment == "updated":
                 sComment = "first version"
-            pubEntry = self.getChildFile(sFilename, weak=True)
+
+            pubFile = self.getChildFile(sFilename, weak=True)
             if bIsDir:
-                os.makedirs(pubEntry.absPath())
-                writePackContent(pubEntry.absPath())
+                os.makedirs(pubFile.absPath())
+                writePackContent(pubFile.absPath())
             else:
-                with open(pubEntry.absPath(), 'w'): pass
+                with open(pubFile.absPath(), 'w'): pass
+
             bCreated = True
 
         try:
-            pubEntry.refresh(simple=True)
-            versionFile, sgVersion = pubEntry.publishVersion(sNewVersPath,
+            pubFile.refresh(simple=True)
+            versFile, sgVersion = pubFile.publishVersion(sNewVersPath,
                                                              comment=sComment,
                                                              sourceSize=iSrcSize,
                                                              **kwargs)
         except:
             if bCreated:
-                if bIsDir:
-                    shutil.rmtree(pubEntry.absPath())
-                else:
-                    os.remove(pubEntry.absPath())
+                pubFile.suppress(dbNode=False)
             raise
 
-        if versionFile:
-            versionFile.shotgunVersion = sgVersion
-            logMsg(u"\n'{}' published as {}.".format(sNewVersPath, versionFile))
+        if versFile:
+            versFile.shotgunVersion = sgVersion
+            logMsg(u"\n'{}' published as {}.".format(sNewVersPath, versFile))
 
-        return pubEntry, versionFile
+        return pubFile, versFile
 
     def getHomonym(self, sSpace, weak=False, create=False):
 
@@ -902,18 +905,30 @@ class DrcDir(DrcEntry):
             sMsg = "\n" + sMsg.replace("\n\n", "\n") + "\n"
             logMsg(sMsg)
 
+            library = self.library
+
+#            sQuery = "file:/^{}*/i sync_rules:/.+/".format(self.dbPath())
+#            ruledNodes = library._db.findNodes(sQuery)
+            sQuery = "sync_rules:/.+/"
+            ruledNodes = self.listChildDbNodes(sQuery, recursive=True)
+            #print len(ruledNodes), sQuery
+
+            sExcludePaths = None
+            if ruledNodes:
+                dbToAbsPath = library.dbToAbsPath
+                sExcludePaths = tuple(normCase(dbToAbsPath(n.file)) for n in ruledNodes)
+
             count = len(rcEntryList)
             for i, rcEntry in enumerate(rcEntryList):
 
                 print "scanning {}/{} directory: {}".format(i + 1, count, rcEntry.absPath())
 
-                sAbsPathIter = rcEntry._beginApplySyncData()
+                sAbsPathIter = rcEntry._beginApplySyncData(excludePaths=sExcludePaths)
                 sAbsPathList.extend(sAbsPathIter)
 
-            for rcEntry in rcEntryList:
-                dbNodeDct.update(rcEntry.listChildDbNodes(recursive=True,
-                                                          asDict=True,
-                                                          keyField="file"))
+                dbNodeList = rcEntry.listChildDbNodes(recursive=True)
+                if dbNodeList:
+                    dbNodeDct.update((n.file, n) for n in dbNodeList)
 
         for rcEntry in rcEntryList:
             # set sync rules before actually applying sync data on each child nodes
@@ -968,11 +983,7 @@ class DrcDir(DrcEntry):
                                                          syncRules=False)
                     dbCreateList.append(initData)
             else:
-                currSyncData = dbnode.getData(*sAllSites)
-                currSyncData = dict((k, v) for k, v in currSyncData.iteritems()
-                                    if v is not None)
-                if currSyncData != prunedData:
-                    dbUpdateList.append(dbnode)
+                dbUpdateList.append(dbnode)
 
             if dbnode and (not bCached):
                 drcFile._cacheDbNode(dbnode, refresh=False)
@@ -992,6 +1003,16 @@ class DrcDir(DrcEntry):
             grpIter = groupby(dbVersList, key=lambda n: n._data["#parent"])
 
             dbUpdateList.extend((next(g) for _, g in grpIter))
+
+            for i, dbnode in enumerate(dbUpdateList):
+                currData = dbnode.getData(*sAllSites)
+                currData = dict((k, v) for k, v in currData.iteritems()
+                                        if v is not None)
+                if currData == prunedData:
+                    dbUpdateList[i] = None
+
+            dbUpdateList = list(n for n in dbUpdateList if n)
+
             numUpdate = len(dbUpdateList)
 
             if not bDryRun:
@@ -1014,21 +1035,9 @@ class DrcDir(DrcEntry):
 
         return {"db_create":dbCreateList, "db_update":dbUpdateList}
 
-    def _beginApplySyncData(self, ignoreVersions=True, ruledNodes=None):
+    def _beginApplySyncData(self, ignoreVersions=True, excludePaths=None):
 
-        sExcludePaths = []
-        library = self.library
-
-        if not ruledNodes:
-#            sQuery = "file:/^{}*/i sync_rules:/.+/".format(self.dbPath())
-#            ruledNodes = library._db.findNodes(sQuery)
-            sQuery = "sync_rules:/.+/"
-            ruledNodes = self.listChildDbNodes(sQuery, recursive=True)
-            #print len(ruledNodes), sQuery
-
-        if ruledNodes:
-            for n in ruledNodes:
-                sExcludePaths.append(normCase(library.dbToAbsPath(n.file)))
+        sExcludePaths = [] if excludePaths is None else excludePaths
 
         sPatrnList = ["*.db", ".*"]
 
@@ -1070,10 +1079,10 @@ class DrcDir(DrcEntry):
 
         return (p for p in sAbsPathIter if (not p.endswith("/")) or isPack(p))
 
-    def suppress(self):
-        parentDir = self.parentDir()
-        if parentDir._qdir.rmdir(self.name):
-            self.refresh(children=True, parent=parentDir)
+    def suppress(self, dbNode=True):
+        os.rmdir(self.absPath())
+        if dbNode:
+            self.deleteDbNode()
 
     def hasChildren(self):
         return True
@@ -1854,8 +1863,8 @@ Continue publishing WITHOUT Shotgun Version ??"
         while True:
             try:
                 utcTime = toTimestamp(newVersFile.dbMtime)
-                self.setUtime(utcTime, otherPath=sNewVersPath)
-                newVersFile.makeCopyOf(sNewVersPath)
+                self.setUtime(utcTime, sourcePath=sNewVersPath)
+                newVersFile.makeCopyOf(sNewVersPath, inPlace=True)
                 newVersFile._dbnode.setField("ongoing_copy", None)
             except Exception as e:
                 sMsg = "Failed to copy new version file: '{}'\n\n".format(newVersFile.name)
@@ -1901,8 +1910,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                     try:
                         if bInPlaceCopy:
                             bUndoable = False
-                        self.makeCopyOf(sNewVersPath, overwrite=True,
-                                        in_place=bInPlaceCopy)
+                        self.makeCopyOf(sNewVersPath, inPlace=bInPlaceCopy)
                     except:
                         data = {"ongoing_copy":None}
                         if bInPlaceCopy:
@@ -1929,7 +1937,7 @@ Continue publishing WITHOUT Shotgun Version ??"
                         self.copyValuesFrom(curVersFile)
                         self._abortPublish(e, newVersFile, sgVersion)
                     else:
-                        self._abortPublish(e, None, None)
+                        self._abortPublish(e)
                     raise RuntimeWarning(e.message)
                 else:
                     continue
@@ -2008,7 +2016,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                 "sg_version_data":sgVersionData
                 }
 
-    def _abortPublish(self, err, versionFile=None, sgVersion=None):
+    def _abortPublish(self, exc, versionFile=None, sgVersion=None):
 
         try:
             if versionFile:
@@ -2016,7 +2024,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                     versionFile.deleteDbNode()
 
                 if versionFile.exists():
-                    os.remove(versionFile.absPath())
+                    versionFile.suppress(dbNode=False)
 
             if sgVersion:
                 print "delete ", sgVersion
@@ -2025,7 +2033,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         finally:
             self.restoreLockState()
 
-            sMsg = "Publishing aborted: {0}".format(toStr(err))
+            sMsg = "Publishing aborted: {0}".format(toStr(exc))
             logMsg(sMsg , warning=True)
 
         return versionFile, sgVersion
@@ -2325,7 +2333,6 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             if versFile:
                 yield versFile
 
-
     def getHeadFile(self, fail=False, dbNode=True):
 
         sFilename , sExt = osp.splitext(self.name)
@@ -2340,7 +2347,6 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         if (not headFile) and fail:
             raise RuntimeError("Could not get head file for version {}"
                                .format(self))
-
         return headFile
 
     def ensureLocked(self, autoLock=False, refresh=True):
@@ -2399,22 +2405,22 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         return True
 
+    @setWaitCursor
     def makeCopyOf(self, sSrcFilePath, **kwargs):
 
         bDryRun = kwargs.pop("dryRun", False)
-        bOverwrite = kwargs.pop("overwrite", False)
-        bInPlace = kwargs.pop("in_place", False)
+#        bOverwrite = kwargs.pop("overwrite", False)
+        bInPlace = kwargs.pop("inPlace", False)
 
         sAbsPath = self.absPath()
 
-        if not osp.exists(sAbsPath):
-            return copyFile(sSrcFilePath, sAbsPath, dry_run=bDryRun)
-        elif bOverwrite:
-            return copyFile(sSrcFilePath, sAbsPath, in_place=bInPlace, dry_run=bDryRun)
-        else:
-            raise EnvironmentError("File already exists: '{}'".format(sAbsPath))
+#        if osp.exists(sAbsPath) and not bOverwrite:
+#            raise EnvironmentError("File already exists: '{}'".format(sAbsPath))
+
+        return fsutils.copyFile(sSrcFilePath, sAbsPath, in_place=bInPlace, dry_run=bDryRun)
 
     def versionDir(self, weak=False):
+
         if weak:
             backupDir = self.library._weakDir(self.versionDirPath(), dbNode=False)
         else:
@@ -2575,10 +2581,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
     def sortingGroupId(self):
         return 3
 
-    def suppress(self):
-        parentDir = self.parentDir()
-        if parentDir._qdir.remove(self.name):
-            parentDir.refresh(children=True)
+    def suppress(self, dbNode=True):
+        os.remove(self.absPath())
+        if dbNode:
+            self.deleteDbNode()
 
     def showInExplorer(self, **kwargs):
 
@@ -2623,42 +2629,235 @@ class DrcPack(DrcFile):
 
     def _assertPublishable(self, sSrcPackPath, refresh=True):
 
-        latestFile = self.assertLatestFile(refresh=refresh)
+#        sAbsPath = self.contentFilePath()
+#        with open(sAbsPath, "a+b"): pass
         writePackContent(sSrcPackPath)
+
+        latestFile = self.assertLatestFile(refresh=refresh)
 
         return latestFile
 
     def differsFrom(self, sOtherFilePath):
         return True, ""
 
+    @setWaitCursor
     def makeCopyOf(self, sSrcPackPath, **kwargs):
 
-        bOverwrite = kwargs.pop("overwrite", False)
+#        bOverwrite = kwargs.pop("overwrite", False)
+
+        sCurRelPath = self.relPath()
+        sDstPackPath = self.absPath()
+#        if osp.exists(sAbsPath) and not bOverwrite:
+#            raise EnvironmentError("Directory already exists: '{}'".format(sAbsPath))
+
+        bInPlace = kwargs.pop("inPlace", False)
+        bDryRun = kwargs.pop("dryRun", False)
+
+        if sameFile(sSrcPackPath, sDstPackPath):
+            sMsg = u"Source and destination files are the same:"
+            sMsg += u"\n         source: ", sSrcPackPath
+            sMsg += u"\n    destination: ", sDstPackPath
+            raise EnvironmentError(sMsg)
+
+        srcContent = readPackContent(sSrcPackPath)
+        sSrcFileList = srcContent["dir_subfiles"]
+        sSrcDirList = srcContent["dir_subdirs"]
+
+        sNewDirList = []
+        sNewFileList = []
+        sUpdFileList = []
+        sSupFileList = []
+        sSupDirList = []
+
+        sTmpPackPath = ""
+        try:
+            dstStat = os.stat(sDstPackPath)
+        except OSError:
+            sNewDirList = sSrcDirList
+            sNewFileList = sSrcFileList
+        else:# destination already exists
+            if not isDirStat(dstStat):
+                sMsg = ("Destination already exists but is NOT a directory: '{}'"
+                        .format(sDstPackPath))
+                raise EnvironmentError(sMsg)
+
+            if not bInPlace:
+                #pathRename(sDstPackPath, sDstPackPath)
+                sTmpPackPath = sDstPackPath + "--tmp--"
+
+                sNewDirList = sSrcDirList
+                sNewFileList = sSrcFileList
+            else:
+                dstContent = readPackContent(sDstPackPath)
+                sDstFileList = dstContent["dir_subfiles"]
+                sDstDirList = dstContent["dir_subdirs"]
+
+                sNewDirList = list(sSubDir for sSubDir in sSrcDirList
+                                        if sSubDir not in sDstDirList)
+                
+                for sSubFile in sSrcFileList:
+                    if sSubFile in sDstFileList:
+                        sUpdFileList.append(sSubFile)
+                    else:
+                        sNewFileList.append(sSubFile)
+
+                sSupFileList = list(sSubFile for sSubFile in sDstFileList
+                                    if sSubFile not in sSrcFileList)
+
+                sSupDirList = list(sSubDir for sSubDir in sDstDirList
+                                   if sSubDir not in sSrcDirList)
+
+        sCopyPackPath = sTmpPackPath if sTmpPackPath else sDstPackPath
+
+        try:
+            # updates existing destination files
+            n = len(sUpdFileList)
+            for i, sUpdFile in enumerate(sUpdFileList):
+
+                sSrcPath = pathJoin(sSrcPackPath, sUpdFile)
+                sDstPath = pathJoin(sCopyPackPath, sUpdFile)
+    
+                bInPlaceCopy = False
+                try:
+                    pathRename(sDstPath, sDstPath)
+                except OSError:
+                    bInPlaceCopy = True
+    
+                print "update {}/{} files: {}".format(i + 1, n, pathJoin(sCurRelPath, sUpdFile))
+
+                if not bDryRun:
+                    fsutils.copyFile(sSrcPath, sDstPath, in_place=bInPlaceCopy,
+                                     preserve_times=True, preserve_mode=True,
+                                     verbose=0)
+
+            # creates new directories into destination
+            n = len(sNewDirList)
+            for i, sNewDir in enumerate(sNewDirList):
+                sDirPath = pathJoin(sCopyPackPath, sNewDir)
+                print "create {}/{} dirs: {}".format(i + 1, n, pathJoin(sCurRelPath, sNewDir))
+                if not bDryRun:
+                    os.makedirs(sDirPath)
+    
+            # copies new files to destination
+            n = len(sNewFileList)
+            for i, sNewFile in enumerate(sNewFileList):
+    
+                sSrcPath = pathJoin(sSrcPackPath, sNewFile)
+                sDstPath = pathJoin(sCopyPackPath, sNewFile)
+    
+                print "copy {}/{} files: {}".format(i + 1, n, pathJoin(sCurRelPath, sNewFile))
+                if not bDryRun:
+                    fsutils.copyFileData(sSrcPath, sDstPath,
+                                         preserve_times=True, preserve_mode=True)
+    
+            # remove no longer used directories from destination
+            tree = OrderedTree.fromPaths(sSupDirList + sSupFileList)
+
+            sDeleteList = []
+            for p, subTree in tree.walk():
+                if p in sSupDirList:
+                    sDeleteList.append(p)
+                    subTree.clear()# don't walk futher
+    
+            n = len(sDeleteList)
+            for i, sDelDir in enumerate(sDeleteList):
+                sDirPath = pathJoin(sCopyPackPath, sDelDir)
+                print "delete {}/{} dirs: {}".format(i + 1, n, pathJoin(sCurRelPath, sDelDir)),
+                e = None
+                if not bDryRun:
+                    try:
+                        self.removeTree(sDirPath)
+                    except OSError as e:
+                        pass
+                print "- Error: " + toStr(e) if e else ""
+
+            sDeleteList = tuple(p for p in tree.iterPaths() if p in sSupFileList)
+
+            n = len(sDeleteList)
+            for i, sDelFile in enumerate(sDeleteList):
+                sFilePath = pathJoin(sCopyPackPath, sDelFile)
+                print "delete {}/{} files: {}".format(i + 1, n, pathJoin(sCurRelPath, sDelFile)),
+                e = None
+                if not bDryRun:
+                    try:
+                        os.remove(sFilePath)
+                    except OSError as e:
+                        pass
+                print "- Error: " + toStr(e) if e else ""
+
+            if sTmpPackPath:
+                if os.name == "nt": # on nt platform, destination must be removed first
+                    self.removeTree(sDstPackPath)
+                pathRename(sTmpPackPath, sDstPackPath)
+        finally:
+            if sTmpPackPath and osp.exists(sTmpPackPath):
+                self.removeTree(sTmpPackPath)
+
+        return {"new_files":sNewFileList,
+                "new_dirs": sNewDirList,
+                "upd_files":sUpdFileList,
+                "del_files":sSupFileList,
+                "del_dirs":sSupDirList,
+                }
+
+    @classmethod
+    def roboCopy(cls, sSrcPath, sDstPath, **kwargs):
+
         bDryRun = kwargs.pop("dryRun", False)
         bSummary = kwargs.pop("summary", True)
-
-        sAbsPath = self.absPath()
-        if osp.exists(sAbsPath) and not bOverwrite:
-            raise EnvironmentError("Directory already exists: '{}'".format(sAbsPath))
+        bInPlace = kwargs.pop("inPlace", False)
 
         sDryRun = "/L" if bDryRun else ""
         sNoSummary = "/NJS" if not bSummary else ""
 
-        args = ["robocopy", osp.normpath(sSrcPackPath), osp.normpath(sAbsPath),
-                "*.*", sDryRun, sNoSummary, "/FFT", "/NDL", "/NJH", "/MIR",
-                "/UNICODE", "/DCOPY:T", "/R:0",
-                "/IS", "/IT",
-                "/XF", "Thumbs.db",
-                "/XD", ".*"
-                ]
+        if sameFile(sSrcPath, sDstPath):
+            sMsg = u"Source and destination files are the same:"
+            sMsg += u"\n    source:      ", sSrcPath
+            sMsg += u"\n    destination: ", sDstPath
+            raise EnvironmentError(sMsg)
+
+        sTmpPath = ""
+        try:
+            dstStat = os.stat(sDstPath)
+        except OSError:
+            pass
+        else:
+            if not isDirStat(dstStat):
+                sMsg = ("Destination already exists but is NOT a directory: '{}'"
+                        .format(sDstPath))
+                raise EnvironmentError(sMsg)
+
+            if not bInPlace:
+                pathRename(sDstPath, sDstPath)
+                sTmpPath = sDstPath + "--tmpcopy--"
+
+        sCopyPath = sTmpPath if sTmpPath else sDstPath
+
+        args = ["robocopy",
+        osp.normpath(sSrcPath), osp.normpath(sCopyPath), "*.*",
+        sDryRun, sNoSummary, "/FFT", "/NDL", "/NJH", "/MIR",
+        "/UNICODE", "/DCOPY:T", "/R:0",
+        "/XF", "Thumbs.db", "/XD", ".*"
+        ]
+        if bInPlace:
+            args.extend(["/IS", "/IT", "/Z"])
 
         sCmd = subprocess.list2cmdline((a for a in args if a))
         print sCmd
-        print u"\nCopying '{}'\n     to '{}'".format(sSrcPackPath, sAbsPath)
+        print u"\nCopying '{}'\n     to '{}'".format(sSrcPath, sDstPath)
 
-        retCode = subprocess.call(sCmd)
-        if retCode > 7:
-            raise RuntimeError("robocopy failed with status: {}".format(retCode))
+        try:
+            retCode = subprocess.call(sCmd)
+            if retCode > 7:
+                raise OSError("robocopy failed with status: {}".format(retCode))
+
+            if sTmpPath:
+                if os.name == "nt": # on nt platform, destination must be removed first
+                    cls.removeTree(sDstPath)
+                pathRename(sTmpPath, sDstPath)
+        finally:
+            if sTmpPath and osp.exists(sTmpPath):
+                cls.removeTree(sTmpPath)
 
         return retCode
 
@@ -2670,14 +2869,38 @@ class DrcPack(DrcFile):
         return fsStat.st_mtime
 
     def setUtime(self, t, **kwargs):
-        sAbsPath = kwargs.get("otherPath", self.absPath())
-        os.utime(mkPackContentPath(sAbsPath), (t, t))
-        os.utime(sAbsPath, (t, t))
+
+        osUtime = os.utime
+
+        sAbsDirPath = kwargs.get("sourcePath", self.absPath())
+        bContent = kwargs.get("content", True)
+
+        if bContent:
+            packContent = readPackContent(sAbsDirPath)
+
+            for sSubFile in packContent["dir_subfiles"]:
+                try:
+                    osUtime(pathJoin(sAbsDirPath, sSubFile), (t, t))
+                except OSError:
+                    pass
+
+            for sSubDir in packContent["dir_subdirs"]:
+                try:
+                    osUtime(pathJoin(sAbsDirPath, sSubDir), (t, t))
+                except OSError:
+                    pass
+        else:
+            osUtime(mkPackFilePath(sAbsDirPath), (t, t))
+
+        osUtime(sAbsDirPath, (t, t))
 
     def size(self):
         return self.contentInfo().get("dir_size", 0)
 
     def contentInfo(self):
+
+        #print getCaller(fo=0)
+
         try:
             fsStat = os.stat(self.contentFilePath())
         except OSError:
@@ -2702,7 +2925,7 @@ class DrcPack(DrcFile):
         return curInfo
 
     def contentFilePath(self):
-        return mkPackContentPath(self.absPath())
+        return mkPackFilePath(self.absPath())
 
     def hasChildren(self):
         return True
@@ -2712,3 +2935,21 @@ class DrcPack(DrcFile):
 
     def sortingGroupId(self):
         return 2
+
+    def suppress(self, dbNode=True):
+        self.removeTree(self.absPath())
+        if dbNode:
+            self.deleteDbNode()
+
+    @staticmethod
+    def removeTree(sDirPath):
+
+        sRootPath, sDirName = osp.split(sDirPath)
+        for sRand in _get_candidate_names():
+            sTmpPath = pathJoin(sRootPath, ".wasted--{}--{}".format(sDirName, sRand))
+            if not osp.exists(sTmpPath):
+                break
+
+        pathRename(sDirPath, sTmpPath)
+        shutil.rmtree(sTmpPath, ignore_errors=True)
+

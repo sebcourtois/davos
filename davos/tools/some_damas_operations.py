@@ -33,7 +33,7 @@ def deleteJunkDirDbNodes(proj, dryRun=True):
     print len(dirNodes), c, len(ruledNodePaths)
 
 #@setWaitCursor
-#@timer
+@timer
 def setSyncRulesToDefault(proj, entityType="", dryRun=True, includeOmitted=False,
                           filters=None, fields=None):
 
@@ -79,6 +79,7 @@ def setSyncRulesToDefault(proj, entityType="", dryRun=True, includeOmitted=False
         if not rcEntry:
             continue
 
+        rcEntry.syncRules = sorted(str(u) for u in rcEntry.syncRules)
         if rcEntry.syncRules == sSyncRuleList:
             continue
 
@@ -123,10 +124,11 @@ def iterSyncedResource(proj, sEntityType, sgEntityList):
         sSection = damEntity.confSection
         pathIter = proj.iterRcPaths("public", sSection, tokens=vars(damEntity))
         for sRcName, sAbsPath in pathIter:
-            sSyncRuleList = proj.getRcParam(sSection, sRcName, "default_sync_rules", None)
+            sSyncRuleList = proj.getRcParam(sSection, sRcName,
+                                            "default_sync_rules", None)
             if sSyncRuleList:# and osp.exists(sAbsPath):
                 #print damEntity, sRcName, sSyncRuleList
-                yield damEntity, sAbsPath, sSyncRuleList
+                yield damEntity, sAbsPath, sorted(sSyncRuleList)
 
 def addMissingSyncFlags(proj):
 

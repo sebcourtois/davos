@@ -14,8 +14,7 @@ from pytd.util.fsutils import jsonRead, jsonWrite, isDirStat, parseDirContent
 from pytd.util.strutils import padded
 
 
-_interDashesRgx = re.compile(r'-([a-z][0-9]+)')
-
+_DASH_SPLIT_REXP = re.compile(r'-([a-z][0-9]+)')
 
 def getConfigModule(sProjectName):
 
@@ -40,7 +39,7 @@ def mkVersionSuffix(v):
     return "".join(('-v', padded(v)))
 
 def findVersionFields(s):
-    return _interDashesRgx.findall(s)
+    return _DASH_SPLIT_REXP.findall(s)
 
 def promptForComment(**kwargs):
 
@@ -174,28 +173,42 @@ def getPref(in_sKey, default=None):
             logMsg("No such pref: '{}'.".format(in_sKey), warning=True)
             return default
 
+_ISPACK_REXP = re.compile(r".+_pkg[^/\w].+", re.I)
+
 def isPack(p):
 
-    p = pathNorm(p)
-    if p.lower().endswith("_pkg"):
+    sName = osp.basename(pathNorm(p))
+    if sName.lower().endswith("_pkg"):
         return True
 
-    if re.match(".+_pkg[^/\w].+", p, re.I):
+    if _ISPACK_REXP.match(sName):
         return True
 
     return False
 
-ICON_DIR_PATH = ""
+def insidePack(p):
+
+    p = osp.dirname(pathNorm(p))
+    if "_pkg/" in p.lower():
+        return True
+
+    if _ISPACK_REXP.match(p):
+        return True
+
+    return False
+
+_ICON_DIR_PATH = ""
+
 def mkIconPath(sRelPath):
     
-    global ICON_DIR_PATH
+    global _ICON_DIR_PATH
 
-    if (not ICON_DIR_PATH) or (not osp.exists(ICON_DIR_PATH)):
+    if (not _ICON_DIR_PATH) or (not osp.exists(_ICON_DIR_PATH)):
         p = sys.modules["davos"].__file__
         p = osp.abspath(osp.join(osp.dirname(p), "..", "resources", "icon"))
-        ICON_DIR_PATH = p
+        _ICON_DIR_PATH = p
 
-    return pathJoin(ICON_DIR_PATH, sRelPath)
+    return pathJoin(_ICON_DIR_PATH, sRelPath)
 
 def writePackContent(sPackDirPath, **kwargs):
 
@@ -204,6 +217,7 @@ def writePackContent(sPackDirPath, **kwargs):
     sPackDirPath = pathNorm(sPackDirPath)
 
     if not packStat:
+
         packStat = os.stat(sPackDirPath)
 
         if not isDirStat(packStat):
@@ -213,16 +227,18 @@ def writePackContent(sPackDirPath, **kwargs):
             raise EnvironmentError("Directory NOT a package (must end with '_pkg'): '{}'"
                                    .format(sPackDirPath))
 
-    sJsonPath = mkPackContentPath(sPackDirPath)
+    sJsonPath = mkPackFilePath(sPackDirPath)
 
     iMtime = 0
     if not osp.exists(sJsonPath):
         iMtime = packStat.st_mtime
         iAtime = packStat.st_atime
 
+
     try:
+        open(sJsonPath, 'a+').close() # create json file so it is listed by parseDirContent()
         dirContent = parseDirContent(sPackDirPath)
-        jsonWrite(sJsonPath, dirContent)
+        jsonWrite(sJsonPath, dirContent, sort_keys=True)
     finally:
         if iMtime:
             os.utime(sPackDirPath, (iAtime, iMtime))
@@ -230,7 +246,7 @@ def writePackContent(sPackDirPath, **kwargs):
     return dirContent
 
 def readPackContent(sPackDirPath):
-    return jsonRead(mkPackContentPath(sPackDirPath))
+    return jsonRead(mkPackFilePath(sPackDirPath))
 
-def mkPackContentPath(sPackDirPath):
+def mkPackFilePath(sPackDirPath):
     return pathJoin(sPackDirPath, "_package.json")

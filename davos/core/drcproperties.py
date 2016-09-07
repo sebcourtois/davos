@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pytd.util.systypes import MemSize
 
-from pytd.core.metaproperty import BasePropertyFactory
+from pytd.core.metaproperty import BasePropertyFactory, _STR_TO_LIST_REXP
 from pytd.core.metaproperty import MetaProperty
 from pytd.core.metaproperty import EditState as Eds
 from pytd.core.metaobject import MetaObject
@@ -355,7 +355,7 @@ class DbStrProperty(DbBaseProperty):
         if self.isMulti():
 
             if value and isinstance(value, basestring):
-                values = self._splitRgx.findall(value)
+                values = _STR_TO_LIST_REXP.findall(value)
             else:
                 values = argToList(value)
 

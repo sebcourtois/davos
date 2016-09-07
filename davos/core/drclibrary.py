@@ -14,7 +14,7 @@ from pytd.util.fsutils import pathRelativeTo, addEndSlash, pathRedir
 
 from davos.core import drctypes
 from davos.core.drctypes import DrcEntry, DrcDir, DrcFile, DrcPack
-from davos.core.utils import isPack
+from davos.core.utils import isPack, insidePack
 
 
 class DrcLibrary(DrcDir):
@@ -167,7 +167,7 @@ class DrcLibrary(DrcDir):
             else:
                 return None
 
-        if (rcCls is not cls.classPack) and ("_pkg/" in sAbsPath.lower()):
+        if (rcCls is not cls.classPack) and insidePack(sAbsPath):
             rcCls = DrcEntry
 
         rcEntry = rcCls(self, fileInfo, dbNode=dbNode, **kwargs)

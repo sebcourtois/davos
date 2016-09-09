@@ -842,7 +842,7 @@ class DrcDir(DrcEntry):
 
         if versFile:
             versFile.shotgunVersion = sgVersion
-            logMsg(u"\n'{}' published as {}.".format(sNewVersPath, versFile))
+            logMsg(u"\n" + u"Published {}\n       as {}.".format(sNewVersPath, versFile.dbPath()))
 
         return pubFile, versFile
 
@@ -2429,14 +2429,14 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
     def createFromFile(self, sSrcFilePath, refresh=True):
 
-        sCurFilePath = self.absPath()
+        sAbsPath = self.absPath()
 
-        assert not self.exists(), "File or directory already created: '{}'".format(sCurFilePath)
+        assert not self.exists(), "File or directory already created: '{}'".format(sAbsPath)
         assert osp.exists(sSrcFilePath), "No such file or directory: '{}'".format(sSrcFilePath)
 
-        sCurDirPath = self.absDirPath()
-        if not osp.exists(sCurDirPath):
-            os.makedirs(sCurDirPath)
+        sAbsDirPath = self.absDirPath()
+        if not osp.exists(sAbsDirPath):
+            os.makedirs(sAbsDirPath)
 
         self.makeCopyOf(sSrcFilePath)
 

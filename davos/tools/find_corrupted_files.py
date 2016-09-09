@@ -8,7 +8,7 @@ from itertools import groupby
 from tabulate import tabulate
 
 from davos.core.damproject import DamProject
-from pytd.util.fsutils import isFileStat, addEndSlash, pathNorm
+from pytd.util.fsutils import isFileStat, addEndSlash, pathNorm, copyFile
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.logutils import logMsg
 from pytd.util.sysutils import timer, reloadModule, unicode_, toTimestamp
@@ -80,7 +80,7 @@ def scan(proj, sDbPath):
 
 CMPS = {-1:"<", 0:"=", 1:">"}
 
-def report(foundList, errorList, sDbPath):
+def report(foundList, errorList, sDbPath=""):
 
     def _u(v):
         return unicode_(v) if isinstance(v, basestring) else v
@@ -111,8 +111,8 @@ def report(foundList, errorList, sDbPath):
     print tabulate(table, headers, tablefmt="simple")
     print len(foundList), "bad on", numNodes, "files - scan errors:", len(errorList)
 
-    sHtmlPath = ("C:/Users/sebcourtois/Documents/{}_report.html"
-                 .format(sDbPath.strip("/").replace("/", "_")))
+    sHtmlPath = ("C:/Users/sebcourtois/Documents/{}report.html"
+                 .format(sDbPath.strip("/").replace("/", "_")) + "_")
 
     sCharset = '<head>\n<meta charset="UTF-8">\n</head>\n'
     with codecs.open(sHtmlPath, "w", "utf_8") as fo:
@@ -121,10 +121,47 @@ def report(foundList, errorList, sDbPath):
     for rcEntry, e in errorList:
         print rcEntry.dbPath(), type(e), e.message, toDisplayText(rcEntry.dbMtime)
 
+def fix0Bytes(res, dryRun=True, refresh=False):
+
+    badFileList = []
+    for badFile in res[0]:
+
+        if not badFile:
+            continue
+
+        #badFile.refresh()
+        if badFile.fileSize:
+            continue
+
+    #    if badFile.origin != "pipangai":
+    #        continue
+
+        if badFile.isVersionFile():
+            continue
+
+        #print badFile._dbnode.dataRepr()
+
+        badFileList.append(badFile)
+
+    if dryRun:
+        report(badFileList, [])
+
+    else:
+        for badFile in badFileList:
+            print badFile.dbPath()
+            latestVers = badFile.getVersionFile(-1, refresh=refresh)
+
+            copyFile(latestVers.absPath(), badFile.absPath(), in_place=True, preserve_times=False)
+            badFile.updateToLatestVersion(prompt=False)
+
+
 #for rcEntry, e in errorList:
 #    if rcEntry.isVersionFile():
 #        rcEntry.refresh(simple=True)
 #        headId = rcEntry.getHeadFile()._dbnode.id_
 #        print rcEntry._dbnode.getField("#parent"), headId
 #        #rcEntry._dbnode.setField("#parent", headId)
+
+
+
 

@@ -134,7 +134,11 @@ class DrcEntry(DrcMetaObject):
     def parentDir(self, weak=True):
         try:
             if weak:
-                return self.library._weakDir(self.relDirPath(), dbNode=False)
+                p = self.relDirPath()
+                if not isPack(p):
+                    return self.library._weakDir(p, dbNode=False)
+                else:
+                    return self.library._weakFile(p, dbNode=False)
             else:
                 return self.library.getEntry(self.relDirPath(), dbNode=False)
         except AssertionError:
@@ -189,9 +193,9 @@ class DrcEntry(DrcMetaObject):
 
     def _askedToRefresh(self, bRefresh):
 
-        if (not bRefresh) and (not self._dbnode):
+        if (not bRefresh) and (not self._dbnode) and self.isPublic():
             if inDevMode():
-                print u"{}'s DbNode not loaded so forced to refresh.".format(self)
+                print u"DbNode not loaded so forced to refresh: {}".format(self.absPath())
             return True
 
         return bRefresh
@@ -2162,11 +2166,11 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
     def _createVersion(self, sNewVersPath, iVersion, sComment,
                           saveChecksum=False, checksum="", sourceSize=None):
 
-        versionFile = self.getVersionFile(iVersion, weak=True)
-        sVersionPath = versionFile.absPath()
-        if versionFile.exists():
-            raise RuntimeError("Version file ALREADY exists:\n'{}'."
-                               .format(sVersionPath))
+        versionFile = self.getVersionFile(iVersion, weak=True, dbNode=True, refresh=True)
+        dbnode = versionFile._dbnode
+        if dbnode:
+            raise RuntimeError("Version ALREADY exists: {}"
+                               .format(dbnode.dataRepr("file", "version", "origin", "time")))
 
         #sLoggedUser = self.library.project.loggedUser().loginName
 

@@ -359,7 +359,8 @@ class DrcEntry(DrcMetaObject):
 
         if not dbnode:
             initData = self.getDbNodeInitData(data, **kwargs)
-            #print "creating DbNode:", data
+#            print "creating DbNode:"
+#            pprint(initData)
             dbnode = self.library._db.createNode(initData)
             if dbnode:
                 bCreated = True
@@ -793,33 +794,51 @@ class DrcDir(DrcEntry):
 
         versFile = None
         bCreated = False
-        pubFile = self.getChildFile(sFilename, weak=bDryRun)
+
+        pubFile = self.getChildFile(sFilename, weak=True, dbNode=False)
+        latestFile = pubFile._assertPublishable(sNewVersPath, refresh=True)
+
         if bDryRun:
             return pubFile, versFile
 
-        if not pubFile:
+        if not latestFile:
+
             if sComment == "updated":
                 sComment = "first version"
 
-            pubFile = self.getChildFile(sFilename, weak=True)
             if bIsDir:
                 os.makedirs(pubFile.absPath())
                 writePackContent(pubFile.absPath())
             else:
-                with open(pubFile.absPath(), 'w'): pass
+                open(pubFile.absPath(), 'w').close()
 
             bCreated = True
+            bNodeCreated = False
+
+            dbnode = pubFile._dbnode
+            if dbnode:
+                dbnode.setData({"ongoing_copy":1})
+            else:
+                pubFile.createDbNode({"ongoing_copy":1}, check=False)
+                bNodeCreated = True
 
         try:
-            pubFile.refresh(simple=True)
-            versFile, sgVersion = pubFile.publishVersion(sNewVersPath,
-                                                             comment=sComment,
-                                                             sourceSize=iSrcSize,
-                                                             **kwargs)
+            pubFile.refresh(simple=True, dbNode=False)
+            res = pubFile.publishVersion(sNewVersPath, comment=sComment,
+                                         sourceSize=iSrcSize, assertions=False,
+                                         **kwargs)
+            versFile, sgVersion = res
         except:
             if bCreated:
-                pubFile.suppress(dbNode=False)
+                try:
+                    pubFile.suppress(dbNode=bNodeCreated)
+                except Exception as e:
+                    logMsg(toStr(e), warning=True)
             raise
+        finally:
+            dbnode = pubFile._dbnode
+            if dbnode and dbnode.hasField("ongoing_copy"):
+                dbnode.setField("ongoing_copy", None)
 
         if versFile:
             versFile.shotgunVersion = sgVersion
@@ -1218,7 +1237,7 @@ class DrcFile(DrcEntry):
         latestFile = self.assertLatestFile(newerFix=True, strict=False, **kwargs)
         if latestFile != self:
             logMsg(u"\nCopying '{}'\n   over '{}'".format(latestFile.absPath(), self.absPath()))
-            shutilCopy2(latestFile.absPath(), self.absPath())
+            copyFile(latestFile.absPath(), self.absPath(), in_place=True)
 
         if self._dbnode.hasField("incomplete_copy"):
             self._dbnode.setField("incomplete_copy", None)
@@ -1237,29 +1256,43 @@ class DrcFile(DrcEntry):
         if self._askedToRefresh(refresh):
             self.refresh(simple=True)
 
-        iCurVers = self.currentVersion
-        if not iCurVers:
-            return self if not returnVersion else None
-
         sLatestOrig = self.origin
         bSameOrig = (sCurSite == sLatestOrig)
+        iCurVers = self.currentVersion
+        versionFile = self.getVersionFile(iCurVers, weak=True, dbNode=False)
+        bVersExists = versionFile.exists()
+
+        if not iCurVers:
+            if not self.exists():
+                if self._dbnode:
+                    if sLatestOrig and not bSameOrig:
+                        sMsg = ("File NOT received from '{}' yet: '{}'."
+                                .format(sLatestOrig, self.dbPath()))
+                        raise EnvironmentError(sMsg)
+                return None
+            else:
+                if returnVersion:
+                    return versionFile if bVersExists else None
+                else:
+                    return self
+
         sOrigMsg = "(from '{}')".format(sLatestOrig) if (sLatestOrig and (not bSameOrig)) else ""
 
-        versionFile = self.getVersionFile(iCurVers, weak=True, dbNode=False)
         sHeadName = self.name
         sVersName = versionFile.name
 
-        if not versionFile.exists():
+        if not bVersExists:
+            sVersDbPath = versionFile.dbPath()
             if sLatestOrig:
                 if not bSameOrig:
                     raise EnvironmentError("Version NOT received from '{}' yet: '{}'."
-                                           .format(sLatestOrig, sVersName))
+                                           .format(sLatestOrig, sVersDbPath))
                 else:
                     raise EnvironmentError("Latest version missing: '{}' !"
-                                           .format(sVersName))
+                                           .format(sVersDbPath))
             else:
                 raise EnvironmentError("Version NOT yet received or missing: '{}'."
-                                       .format(sVersName))
+                                       .format(sVersDbPath))
 
         headTime = self.fsMtime
         versTime = versionFile.fsMtime
@@ -1812,7 +1845,7 @@ Current file {cmp} than latest version !
             self._abortPublish(e, newVersFile, sgVersion)
             raise
 
-        # copy a first backup file if no version yet (usually a empty file)
+        # copy a first backup file if no version yet (usually an empty file)
         try:
             iCurVers = self.currentVersion
             if iCurVers == 0:
@@ -2050,12 +2083,15 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             raise EnvironmentError("Bad file extension: Expected '{}', got '{}'"
                                    .format(sCurExt, sSrcExt))
 
-        sAbsPath = self.absPath()
-        with open(sAbsPath, "a+b"): pass #checks if allowed to write to the file
-        
-        #pathRename(sAbsPath, sAbsPath) #checks if the file can be deleted/renamed afterwards
+        latestFile = self.assertLatestFile(refresh=refresh)
 
-        return self.assertLatestFile(refresh=refresh)
+        if latestFile:
+            sAbsPath = self.absPath()
+            open(sAbsPath, "a+b").close() #checks if allowed to write to the file
+
+            #pathRename(sAbsPath, sAbsPath) #checks if the file can be deleted/renamed afterwards
+
+        return latestFile
 
     def _beginPublishSgVersion(self, versionFile=None, sgVersionData=None):
 
@@ -2633,11 +2669,13 @@ class DrcPack(DrcFile):
 
     def _assertPublishable(self, sSrcPackPath, refresh=True):
 
-#        sAbsPath = self.contentFilePath()
-#        with open(sAbsPath, "a+b"): pass
         writePackContent(sSrcPackPath)
 
         latestFile = self.assertLatestFile(refresh=refresh)
+        if latestFile:
+            p = self.contentFilePath()
+            if osp.exists(p):
+                open(p, "a+b").close()
 
         return latestFile
 
@@ -2698,7 +2736,7 @@ class DrcPack(DrcFile):
 
                 sNewDirList = list(sSubDir for sSubDir in sSrcDirList
                                         if sSubDir not in sDstDirList)
-                
+
                 for sSubFile in sSrcFileList:
                     if sSubFile in sDstFileList:
                         sUpdFileList.append(sSubFile)
@@ -2720,13 +2758,13 @@ class DrcPack(DrcFile):
 
                 sSrcPath = pathJoin(sSrcPackPath, sUpdFile)
                 sDstPath = pathJoin(sCopyPackPath, sUpdFile)
-    
+
                 bInPlaceCopy = False
                 try:
                     pathRename(sDstPath, sDstPath)
                 except OSError:
                     bInPlaceCopy = True
-    
+
                 print "update {}/{} files: {}".format(i + 1, n, pathJoin(sCurRelPath, sUpdFile))
 
                 if not bDryRun:
@@ -2741,19 +2779,19 @@ class DrcPack(DrcFile):
                 print "create {}/{} dirs: {}".format(i + 1, n, pathJoin(sCurRelPath, sNewDir))
                 if not bDryRun:
                     os.makedirs(sDirPath)
-    
+
             # copies new files to destination
             n = len(sNewFileList)
             for i, sNewFile in enumerate(sNewFileList):
-    
+
                 sSrcPath = pathJoin(sSrcPackPath, sNewFile)
                 sDstPath = pathJoin(sCopyPackPath, sNewFile)
-    
+
                 print "copy {}/{} files: {}".format(i + 1, n, pathJoin(sCurRelPath, sNewFile))
                 if not bDryRun:
                     fsutils.copyFileData(sSrcPath, sDstPath,
                                          preserve_times=True, preserve_mode=True)
-    
+
             # remove no longer used directories from destination
             tree = OrderedTree.fromPaths(sSupDirList + sSupFileList)
 
@@ -2762,7 +2800,7 @@ class DrcPack(DrcFile):
                 if p in sSupDirList:
                     sDeleteList.append(p)
                     subTree.clear()# don't walk futher
-    
+
             n = len(sDeleteList)
             for i, sDelDir in enumerate(sDeleteList):
                 sDirPath = pathJoin(sCopyPackPath, sDelDir)

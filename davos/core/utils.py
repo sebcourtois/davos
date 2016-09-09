@@ -200,7 +200,7 @@ def insidePack(p):
 _ICON_DIR_PATH = ""
 
 def mkIconPath(sRelPath):
-    
+
     global _ICON_DIR_PATH
 
     if (not _ICON_DIR_PATH) or (not osp.exists(_ICON_DIR_PATH)):
@@ -234,9 +234,8 @@ def writePackContent(sPackDirPath, **kwargs):
         iMtime = packStat.st_mtime
         iAtime = packStat.st_atime
 
-
     try:
-        open(sJsonPath, 'a+').close() # create json file so it is listed by parseDirContent()
+        open(sJsonPath, 'a+b').close() # create json file so it is listed by parseDirContent()
         dirContent = parseDirContent(sPackDirPath)
         jsonWrite(sJsonPath, dirContent, sort_keys=True)
     finally:

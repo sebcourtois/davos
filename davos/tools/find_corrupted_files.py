@@ -8,7 +8,7 @@ from itertools import groupby
 from tabulate import tabulate
 
 from davos.core.damproject import DamProject
-from pytd.util.fsutils import isFileStat, addEndSlash
+from pytd.util.fsutils import isFileStat, addEndSlash, pathNorm
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.logutils import logMsg
 from pytd.util.sysutils import timer, reloadModule, unicode_, toTimestamp
@@ -28,6 +28,8 @@ strftime = lambda t: (datetime.fromtimestamp(int(t)).strftime("%Y-%m-%d %H:%M:%S
 
 @timer
 def scan(proj, sDbPath):
+
+    sDbPath = pathNorm(sDbPath)
 
     library = proj.libraryFromDbPath(sDbPath)
 
@@ -74,14 +76,11 @@ def scan(proj, sDbPath):
         if rcEntry.fileSize != rcEntry.sourceSize:
             foundList[i] = rcEntry
 
-    return foundList, errorList, library
-
-foundList, errorList, library = scan(proj, "/zomb/shot")
-sLibrary = library.sectionName
+    return foundList, errorList, sDbPath
 
 CMPS = {-1:"<", 0:"=", 1:">"}
 
-def report(foundList, errorList, sHtmlPath):
+def report(foundList, errorList, sDbPath):
 
     def _u(v):
         return unicode_(v) if isinstance(v, basestring) else v
@@ -107,9 +106,13 @@ def report(foundList, errorList, sHtmlPath):
                          ))
         table.append(texts)
 
-    headers = ["file", "author", "site", "published", "", "modified", "current size", "", "source size", "synced online"]
+    headers = ["file", "author", "site", "published", "", "modified",
+               "current size", "", "source size", "synced online"]
     print tabulate(table, headers, tablefmt="simple")
     print len(foundList), "bad on", numNodes, "files - scan errors:", len(errorList)
+
+    sHtmlPath = ("C:/Users/sebcourtois/Documents/{}_report.html"
+                 .format(sDbPath.strip("/").replace("/", "_")))
 
     sCharset = '<head>\n<meta charset="UTF-8">\n</head>\n'
     with codecs.open(sHtmlPath, "w", "utf_8") as fo:
@@ -117,9 +120,6 @@ def report(foundList, errorList, sHtmlPath):
 
     for rcEntry, e in errorList:
         print rcEntry.dbPath(), type(e), e.message, toDisplayText(rcEntry.dbMtime)
-
-sHtmlPath = "C:/Users/sebcourtois/Documents/{}_report.html".format(sLibrary)
-report(foundList, errorList, sHtmlPath)
 
 #for rcEntry, e in errorList:
 #    if rcEntry.isVersionFile():

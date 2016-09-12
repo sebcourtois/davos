@@ -263,6 +263,9 @@ class DamProject(object):
             if inDevMode() and sUsrLogin == "sebastienc":
                 updEnv("ZOMB_TOOL_PATH", r"\\ZOMBIWALK\Z2K_RnD\tool_testing",
                        conflict="replace")
+                updEnv("IN_SEB_MODE", "1", conflict="replace")
+            else:
+                updEnv("IN_SEB_MODE", "", conflict="replace")
 
         sConflict = "replace" if force else "keep"
         for sSpace, sLibSection in self._iterLibrariesSpaceAndSection():
@@ -538,9 +541,9 @@ class DamProject(object):
         if (space != "public") and anyUser:
 
             for sSpace, sLibSection in self._iterLibrariesSpaceAndSection(space="private"):
-                
+
                 sRawLibPath = self.getPath(sSpace, sLibSection, resVars=False)
-                
+
                 parseRes = pathParse(sRawLibPath, sAbsPath)
 
                 if parseRes and parseRes.named:

@@ -25,7 +25,7 @@ from pytd.util.qtutils import toQFileInfo
 from pytd.util.qtutils import setWaitCursor
 from pytd.util.strutils import padded
 from pytd.util.external import parse
-from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer
+from pytd.util.sysutils import toStr, hostApp, qtGuiApp, timer, toUnicode
 from pytd.util.sysutils import toTimestamp, inDevMode, getCaller
 from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
@@ -1237,10 +1237,7 @@ class DrcFile(DrcEntry):
         latestFile = self.assertLatestFile(newerFix=True, strict=False, **kwargs)
         if latestFile != self:
             logMsg(u"\nCopying '{}'\n   over '{}'".format(latestFile.absPath(), self.absPath()))
-            copyFile(latestFile.absPath(), self.absPath(), in_place=True)
-
-        if self._dbnode.hasField("incomplete_copy"):
-            self._dbnode.setField("incomplete_copy", None)
+            self.makeCopyOf(latestFile.absPath(), inPlace=True, refresh=False)
 
         self.refresh(dbNode=False)
 
@@ -1327,9 +1324,12 @@ Current file {cmp} than latest version !
 
         if headTime > versTime:
 
-            if headSize <= versSize and self._dbnode.getField("incomplete_copy"):
+            if headSize <= versSize and self._dbnode.getField("ongoing_copy"):
                 if strict:
                     sMsg = "Current file update uncompleted: {:n}/{:n}".format(headSize, versSize)
+                    sCopyError = self._dbnode.getField("copy_error")
+                    if sCopyError:
+                        sMsg += "\n    " + sCopyError
                     raise EnvironmentError(sMsg + sFixMsg)
                 else:
                     return versionFile
@@ -1901,8 +1901,7 @@ Continue publishing WITHOUT Shotgun Version ??"
             try:
                 utcTime = toTimestamp(newVersFile.dbMtime)
                 self.setUtime(utcTime, sourcePath=sNewVersPath)
-                newVersFile.makeCopyOf(sNewVersPath, inPlace=True)
-                newVersFile._dbnode.setField("ongoing_copy", None)
+                newVersFile.makeCopyOf(sNewVersPath, inPlace=True, refresh=False)
             except Exception as e:
                 sMsg = "Failed to copy new version file: '{}'\n\n".format(newVersFile.name)
                 sResult = confirmDialog(title='SORRY !',
@@ -1935,27 +1934,11 @@ Continue publishing WITHOUT Shotgun Version ??"
                     except OSError:
                         bInPlaceCopy = True
 
-                    dbnode = self._dbnode
-                    data = {}
-                    if not dbnode.hasField("ongoing_copy"):
-                        data["ongoing_copy"] = 1
-                    if dbnode.hasField("incomplete_copy"):
-                        data["incomplete_copy"] = None
-                    if data:
-                        dbnode.setData(data)
+                    if bInPlaceCopy:
+                        bUndoable = False
 
-                    try:
-                        if bInPlaceCopy:
-                            bUndoable = False
-                        self.makeCopyOf(sNewVersPath, inPlace=bInPlaceCopy)
-                    except:
-                        data = {"ongoing_copy":None}
-                        if bInPlaceCopy:
-                            data["incomplete_copy"] = "1"
-                        dbnode.setData(data)
-                        raise
-                    else:
-                        dbnode.setField("ongoing_copy", None)
+                    self.makeCopyOf(sNewVersPath, inPlace=bInPlaceCopy,
+                                    refresh=False)
                 else:
                     self.setUtime(utcTime)
 
@@ -1974,6 +1957,10 @@ Continue publishing WITHOUT Shotgun Version ??"
                         self.copyValuesFrom(curVersFile)
                         self._abortPublish(e, newVersFile, sgVersion)
                     else:
+                        try:
+                            self._dbnode.setField("copy_error", toUnicode(e).strip())
+                        except Exception as e2:
+                            logMsg(toStr(e2), warning=True)
                         self._abortPublish(e)
                     raise RuntimeWarning(e.message)
                 else:
@@ -2448,16 +2435,30 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
     @setWaitCursor
     def makeCopyOf(self, sSrcFilePath, **kwargs):
 
+        bRefresh = kwargs.pop("refresh", False)
+
+        if self._askedToRefresh(bRefresh):
+            self.refresh(simple=True)
+
+        dbnode = self._dbnode
+        if dbnode:
+            if not dbnode.getField("ongoing_copy"):
+                dbnode.setField("ongoing_copy", 1)
+
+        res = self._makeCopyOf(sSrcFilePath, **kwargs)
+
+        if dbnode:
+            dbnode.setData({"ongoing_copy":None, "copy_error":None})
+
+        return res
+
+    def _makeCopyOf(self, sSrcFilePath, **kwargs):
+
         bDryRun = kwargs.pop("dryRun", False)
-#        bOverwrite = kwargs.pop("overwrite", False)
         bInPlace = kwargs.pop("inPlace", False)
 
-        sAbsPath = self.absPath()
-
-#        if osp.exists(sAbsPath) and not bOverwrite:
-#            raise EnvironmentError("File already exists: '{}'".format(sAbsPath))
-
-        return fsutils.copyFile(sSrcFilePath, sAbsPath, in_place=bInPlace, dry_run=bDryRun)
+        return fsutils.copyFile(sSrcFilePath, self.absPath(),
+                                in_place=bInPlace, dry_run=bDryRun)
 
     def versionDir(self, weak=False):
 
@@ -2565,7 +2566,6 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         if not bDryRun:
             recs = db._update(updIds, syncData)
-            pprint(recs)
             self._dbnode.refresh(recs[0])
 
         return True
@@ -2682,18 +2682,13 @@ class DrcPack(DrcFile):
     def differsFrom(self, sOtherFilePath):
         return True, ""
 
-    @setWaitCursor
-    def makeCopyOf(self, sSrcPackPath, **kwargs):
-
-#        bOverwrite = kwargs.pop("overwrite", False)
-
-        sCurRelPath = self.relPath()
-        sDstPackPath = self.absPath()
-#        if osp.exists(sAbsPath) and not bOverwrite:
-#            raise EnvironmentError("Directory already exists: '{}'".format(sAbsPath))
+    def _makeCopyOf(self, sSrcPackPath, **kwargs):
 
         bInPlace = kwargs.pop("inPlace", False)
         bDryRun = kwargs.pop("dryRun", False)
+
+        sCurRelPath = self.relPath()
+        sDstPackPath = self.absPath()
 
         if sameFile(sSrcPackPath, sDstPackPath):
             sMsg = u"Source and destination files are the same:"
@@ -2717,6 +2712,7 @@ class DrcPack(DrcFile):
         except OSError:
             sNewDirList = sSrcDirList
             sNewFileList = sSrcFileList
+            os.mkdir(sDstPackPath)
         else:# destination already exists
             if not isDirStat(dstStat):
                 sMsg = ("Destination already exists but is NOT a directory: '{}'"
@@ -2724,7 +2720,7 @@ class DrcPack(DrcFile):
                 raise EnvironmentError(sMsg)
 
             if not bInPlace:
-                #pathRename(sDstPackPath, sDstPackPath)
+#                pathRename(sDstPackPath, sDstPackPath)
                 sTmpPackPath = sDstPackPath + "--tmp--"
 
                 sNewDirList = sSrcDirList
@@ -2794,7 +2790,6 @@ class DrcPack(DrcFile):
 
             # remove no longer used directories from destination
             tree = OrderedTree.fromPaths(sSupDirList + sSupFileList)
-
             sDeleteList = []
             for p, subTree in tree.walk():
                 if p in sSupDirList:
@@ -2946,8 +2941,8 @@ class DrcPack(DrcFile):
         try:
             fsStat = os.stat(self.contentFilePath())
         except OSError:
-            logMsg("Package file not found: {}."
-                   .format(self.contentFilePath()), warning=True)
+#            logMsg("Package file not found: {}."
+#                   .format(self.contentFilePath()), warning=True)
             return {}
 
         curMtime = fsStat.st_mtime

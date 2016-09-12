@@ -5,7 +5,7 @@ from PySide import QtGui
 from PySide.QtCore import Qt
 
 from pytd.util.sysutils import toUnicode, inDevMode
-from pytd.util.fsutils import pathNorm, addEndSlash, pathJoin
+from pytd.util.fsutils import pathNorm, addEndSlash, pathJoin, pathSplitDirs
 from pytd.gui.itemviews.utils import ItemUserRole
 from pytd.gui.itemviews.baseproxymodel import BaseProxyModel
 from pytd.gui.itemviews.baseselectionmodel import BaseSelectionModel
@@ -320,9 +320,11 @@ class ChildrenWidget(QtGui.QWidget, Ui_ChildrenWidget):
         pathSelector = self.pathSelector
 
         count = pathSelector.count()
-        sPathList = count * [0]
+        sPathList = []
         for i in xrange(count):
-            sPathList[i] = pathSelector.itemData(i)
+            p = pathSelector.itemData(i)
+            if p and len(pathSplitDirs(p)) > 2:
+                sPathList.append(p)
 
         setPref("file_browser|path_history", sPathList)
 

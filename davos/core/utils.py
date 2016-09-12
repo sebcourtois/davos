@@ -7,7 +7,7 @@ from fnmatch import fnmatch
 
 from pytd.gui.dialogs import promptDialog
 from pytd.util.logutils import logMsg
-from pytd.util.sysutils import importModule, inDevMode
+from pytd.util.sysutils import importModule, inDevMode, getCaller
 from pytd.util.fsutils import pathSplitDirs, pathResolve, pathNorm, pathJoin
 from pytd.util.fsutils import jsonRead, jsonWrite, isDirStat, parseDirContent
 
@@ -175,24 +175,59 @@ def getPref(in_sKey, default=None):
 
 _ISPACK_REXP = re.compile(r".+_pkg[^/\w].+", re.I)
 
+def insidePack(p):
+    if os.environ["IN_SEB_MODE"]:
+        return True if _insidePack(p) else _insideOldPack(p)
+    else:
+        return _insidePack(p)
+
 def isPack(p):
+    if os.environ["IN_SEB_MODE"]:
+        return True if _isPack(p) else _isOldPack(p)
+    else:
+        return _isPack(p)
 
-    sName = osp.basename(pathNorm(p))
-    if sName.lower().endswith("_pkg"):
-        return True
+def _insidePack(p):
 
-    if _ISPACK_REXP.match(sName):
-        return True
+    p = osp.dirname(pathNorm(p))
+    for sDirName in pathSplitDirs(p):
+        if _isPack(sDirName):
+            return True
 
     return False
 
-def insidePack(p):
+def _isPack(p):
+
+    p = pathNorm(p)
+    sBaseName = osp.basename(p) if "/" in p else p
+
+    if "_" not in sBaseName:
+        return False
+
+    sPrefix = sBaseName.split("_", 1)[0]
+    if not sPrefix:
+        return False
+
+    return (sPrefix.lower() + "_") in ("pkg_", "lyr_")
+
+def _insideOldPack(p):
 
     p = osp.dirname(pathNorm(p))
     if "_pkg/" in p.lower():
         return True
 
     if _ISPACK_REXP.match(p):
+        return True
+
+    return False
+
+def _isOldPack(p):
+
+    sName = osp.basename(pathNorm(p))
+    if sName.lower().endswith("_pkg"):
+        return True
+
+    if _ISPACK_REXP.match(sName):
         return True
 
     return False

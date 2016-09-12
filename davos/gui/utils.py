@@ -14,7 +14,7 @@ def choosePackages(parent=None, caption="", directory="", selectMode="single"):
     dialog = QFileDialog(parent, caption, directory)
     dialog.setFileMode(QFileDialog.Directory)
     dialog.setFilter(QDir.NoDotAndDotDot | QDir.Dirs)# | QDir.Files)
-    dialog.setNameFilters(["*_pkg"])
+    dialog.setNameFilters(["Packages ( pkg_* lyr_* )"])
     dialog.setOption(QFileDialog.ReadOnly)
 
     bMultiSelect = (selectMode == "multi")

@@ -6,14 +6,13 @@ from datetime import datetime
 from itertools import groupby
 
 from tabulate import tabulate
+from pprint import pprint
 
 from davos.core.damproject import DamProject
-from pytd.util.fsutils import isFileStat, addEndSlash, pathNorm, copyFile
+from pytd.util.fsutils import addEndSlash, pathNorm, copyFile
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.logutils import logMsg
 from pytd.util.sysutils import timer, reloadModule, unicode_, toTimestamp
-from pytd.util.systypes import MemSize
-from pprint import pprint
 
 
 #reloadModule(p=r"C:\Users\sebcourtois\DEVSPACE\eclipse\quick_dev\quick_tool5.py")
@@ -111,8 +110,8 @@ def report(foundList, errorList, sDbPath=""):
     print tabulate(table, headers, tablefmt="simple")
     print len(foundList), "bad on", numNodes, "files - scan errors:", len(errorList)
 
-    sHtmlPath = ("C:/Users/sebcourtois/Documents/{}report.html"
-                 .format(sDbPath.strip("/").replace("/", "_")) + "_")
+    sFileName = sDbPath.strip("/").replace("/", "_") + "_report.html"
+    sHtmlPath = ("C:/Users/sebcourtois/Documents/{}".format(sFileName))
 
     sCharset = '<head>\n<meta charset="UTF-8">\n</head>\n'
     with codecs.open(sHtmlPath, "w", "utf_8") as fo:
@@ -161,7 +160,6 @@ def fix0Bytes(res, dryRun=True, refresh=False):
 #        headId = rcEntry.getHeadFile()._dbnode.id_
 #        print rcEntry._dbnode.getField("#parent"), headId
 #        #rcEntry._dbnode.setField("#parent", headId)
-
-
-
-
+"""
+res=scan(proj,"/zomb/asset"); report(*res)
+"""

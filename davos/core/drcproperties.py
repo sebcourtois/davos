@@ -73,7 +73,7 @@ DrcEntryProperties = (
     'isMulti':False,
     'default':0,
     'accessor':'',
-    'reader':'size()',
+    'reader':'getFileSize()',
     'uiEditable':Eds.Disabled,
     'uiVisible':True,
     'uiDisplay':'File Size',

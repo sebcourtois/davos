@@ -16,7 +16,7 @@ from PySide.QtCore import QDir
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.logutils import logMsg, forceLog
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase, sameFile
-from pytd.util.fsutils import isFileStat, isDirStat
+from pytd.util.fsutils import isFileStat, isDirStat, statSig
 from pytd.util.fsutils import addEndSlash, pathNorm, pathRename, pathEqual
 from pytd.util.fsutils import pathRedir, pathSplitDirs
 from pytd.util.fsutils import sha1HashFile
@@ -36,7 +36,7 @@ from davos.core.drcproperties import DrcMetaObject
 from davos.core.drcproperties import DrcEntryProperties, DrcFileProperties
 
 from davos.core.locktypes import LockFile
-from davos.core.utils import promptForComment
+from davos.core.utils import promptForComment, assertPack
 from davos.core.utils import writePackContent, readPackContent, mkPackFilePath
 from davos.core.utils import versionFromName
 from davos.core.utils import mkVersionSuffix
@@ -108,14 +108,30 @@ class DrcEntry(DrcMetaObject):
             self._qdir = QDir(sAbsPath)
             self._qdir.setFilter(QDir.NoDotAndDotDot | QDir.Dirs | QDir.Files)
 
+        if self.isPublic():
+
+            cachedDbNode = self.loadDbNode(fromDb=False, fromCache=True)
+
+            #curDbNode = self._dbnode
+            #if curDbNode and (id(curDbNode) != id(cachedDbNode)):
+            #    raise ValueError("{} dbnode differs".format(self))
+
+            if (not cachedDbNode) and kwargs.get('dbNode', True):
+                self._dbnode = self.loadDbNode(fromDb=True, fromCache=False)
+            else:
+                self._dbnode = cachedDbNode
+
         DrcMetaObject.loadData(self)
 
-        #print self._dbnode, sAbsPath
-        if (not self._dbnode) and self.isPublic():
-            self._dbnode = self.loadDbNode(fromDb=kwargs.get('dbNode', True))
-
-            sDbPrptyNames = self.__class__.propertyPerAccessorDct["_dbnode"]
-            DrcMetaObject.loadData(self, propertyNames=sDbPrptyNames)
+#        logMsg(self._dbnode, self.absPath(), log="debug")
+#        if (not self._dbnode) and self.isPublic():
+#            self._dbnode = self.loadDbNode(fromDb=kwargs.get('dbNode', True),
+#                                           fromCache=True)
+#            sDbPrptyNames = self.__class__.propertyPerAccessorDct["_dbnode"]
+#            if self._dbnode:
+#                logMsg(self._dbnode.dataRepr(), log="debug")
+#            logMsg(self.__class__, sDbPrptyNames, log="debug")
+#            DrcMetaObject.loadData(self)#, propertyNames=sDbPrptyNames)
 
         sEntryName = self.name
         sBaseName, self.extension = osp.splitext(sEntryName)
@@ -185,11 +201,19 @@ class DrcEntry(DrcMetaObject):
 
     def __refresh(self, fileInfo, dbNode=True):
 
+#        print "--------before refresh----------", getCaller(fo=False, depth=3)
+#        print self.dataRepr()
+#        print "--------before refresh----------"
+
         if dbNode and self._dbnode:
             self._dbnode.refresh()
             dbNode = False
 
         self.loadData(fileInfo, dbNode=dbNode)
+
+#        print "--------after refresh----------"
+#        print self.dataRepr()
+#        print "--------after refresh----------"
 
     def _askedToRefresh(self, bRefresh):
 
@@ -339,7 +363,7 @@ class DrcEntry(DrcMetaObject):
         sAbsPath = kwargs.get("sourcePath", self.absPath())
         os.utime(sAbsPath, (t, t))
 
-    def size(self):
+    def getFileSize(self):
         return self._qfileinfo.size()
 
     ''
@@ -410,7 +434,7 @@ class DrcEntry(DrcMetaObject):
     def loadDbNode(self, fromDb=True, fromCache=True):
         logMsg(log='all')
 
-        assert self.isPublic(), "File is NOT PUBLIC !"
+        #assert self.isPublic(), "File is NOT PUBLIC !"
 
         cachedDbNodes = self.library._cachedDbNodes
         dbCacheKey = self.getDbCacheKey()
@@ -694,7 +718,6 @@ class DrcEntry(DrcMetaObject):
         else:
             return dbnode.setData(data)
 
-
     def _remember(self):
         logMsg(self.__class__.__name__, log='all')
 
@@ -770,15 +793,17 @@ class DrcDir(DrcEntry):
 
     def publishFile(self, sNewVersPath, **kwargs):
 
+        sFilename = kwargs.pop("newName", os.path.basename(sNewVersPath))
+        sComment = kwargs.pop("comment", "updated")
+        bDryRun = kwargs.pop("dryRun", False)
+
         fsStat = os.stat(sNewVersPath)
         iSrcSize = None
         bIsDir = isDirStat(fsStat)
+
         if bIsDir:
-            if not isPack(sNewVersPath):
-                raise TypeError("Cannot publish a simple directory: '{}'"
-                                .format(sNewVersPath))
-            else:
-                iSrcSize = writePackContent(sNewVersPath, packStat=fsStat)["dir_size"]
+            if isPack(sNewVersPath, fail=True):
+                iSrcSize = writePackContent(sNewVersPath, dirStat=fsStat)["dir_size"]
         elif isFileStat(fsStat):
             sExt = osp.splitext(sNewVersPath)[1]
             if not sExt:
@@ -787,10 +812,6 @@ class DrcDir(DrcEntry):
         else:
             raise TypeError("Path is neither a file nor a directory: {}"
                             .format(sNewVersPath))
-
-        sFilename = kwargs.pop("newName", os.path.basename(sNewVersPath))
-        sComment = kwargs.pop("comment", "updated")
-        bDryRun = kwargs.pop("dryRun", False)
 
         versFile = None
         bCreated = False
@@ -877,7 +898,7 @@ class DrcDir(DrcEntry):
     def sortingGroupId(self):
         return 1
 
-    def size(self):
+    def getFileSize(self):
         return 0
 
     ''
@@ -1806,6 +1827,7 @@ Current file {cmp} than latest version !
 
         return self.publishVersion(privFile.absPath(), assertions=False, **kwargs)
 
+    '@forceLog(log="debug")'
     def publishVersion(self, sNewVersPath, **kwargs):
 
         proj = self.library.project
@@ -2192,10 +2214,15 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         versionFile = self.getVersionFile(iVersion, weak=True, dbNode=True, refresh=True)
         dbnode = versionFile._dbnode
         if dbnode:
-            raise RuntimeError("Version ALREADY exists: {}"
-                               .format(dbnode.dataRepr("file", "version", "origin", "time")))
+            sMsg = ("Version ALREADY exists: {}"
+                    .format(dbnode.dataRepr("file", "version", "origin", "time")))
+            raise RuntimeError(sMsg)
 
         #sLoggedUser = self.library.project.loggedUser().loginName
+
+        if saveChecksum and isinstance(self, DrcPack):
+            logMsg("Package does not support checksum yet", warning=True)
+            saveChecksum = False
 
         if saveChecksum:
             if not checksum:
@@ -2235,10 +2262,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         versData['file'] = versionFile.dbPath()
         versData["ongoing_copy"] = 1
 
-        curNode = self.loadDbNode()
+        headNode = self.loadDbNode()
 
         logMsg("Creating version node: {}".format(versData), log="debug")
-        versNode = self.library._db.createVersion(curNode.id_, versData)
+        versNode = self.library._db.createVersion(headNode.id_, versData)
         if not versNode:
             raise RuntimeError("Could not create DbNode for {} !".format(versionFile))
 
@@ -2662,14 +2689,15 @@ class DrcPack(DrcFile):
 
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
 
-        self.__contentInfo = None
-        self.__contentInfoMtime = None
+        self.__contentInfo = {}
+        self.__contentFileStat = None
 
         super(DrcPack, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
 
     def _assertPublishable(self, sSrcPackPath, refresh=True):
 
-        writePackContent(sSrcPackPath)
+        dirStat = assertPack(sSrcPackPath)
+        writePackContent(sSrcPackPath, dirStat=dirStat)
 
         latestFile = self.assertLatestFile(refresh=refresh)
         if latestFile:
@@ -2722,6 +2750,7 @@ class DrcPack(DrcFile):
             if not bInPlace:
 #                pathRename(sDstPackPath, sDstPackPath)
                 sTmpPackPath = sDstPackPath + "--tmp--"
+                os.mkdir(sTmpPackPath)
 
                 sNewDirList = sSrcDirList
                 sNewFileList = sSrcFileList
@@ -2931,35 +2960,42 @@ class DrcPack(DrcFile):
 
         osUtime(sAbsDirPath, (t, t))
 
-    def size(self):
+    def getFileSize(self):
         return self.contentInfo().get("dir_size", 0)
 
     def contentInfo(self):
 
         #print getCaller(fo=0)
+        #print "\n", self.dbPath(), "contentInfo", getCaller(fo=False)
+
+        newInfo = {}
 
         try:
             fsStat = os.stat(self.contentFilePath())
-        except OSError:
+        except OSError:# content file not found
 #            logMsg("Package file not found: {}."
 #                   .format(self.contentFilePath()), warning=True)
-            return {}
+            pass
+        else:
+            curStat = statSig(fsStat)
+            prevStat = self.__contentFileStat
+            curInfo = self.__contentInfo
 
-        curMtime = fsStat.st_mtime
-        prevMtime = self.__contentInfoMtime
-        curInfo = self.__contentInfo
+            #print prevStat, curStat, prevStat != curStat
+            if prevStat != curStat:
+                if fsStat.st_size:
+                    newInfo = readPackContent(self.absPath())
 
-        if (not curInfo) or (not prevMtime) or (curMtime > prevMtime):
-            if fsStat.st_size:
-                newInfo = readPackContent(self.absPath())
+                self.__contentInfo = newInfo
+
             else:
-                newInfo = {}
+                newInfo = curInfo
 
-            self.__contentInfo = newInfo
-            self.__contentInfoDate = curMtime
-            return newInfo
+            self.__contentFileStat = curStat
 
-        return curInfo
+        #print newInfo
+
+        return newInfo
 
     def contentFilePath(self):
         return mkPackFilePath(self.absPath())

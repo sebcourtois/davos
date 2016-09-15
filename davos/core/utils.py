@@ -173,64 +173,6 @@ def getPref(in_sKey, default=None):
             logMsg("No such pref: '{}'.".format(in_sKey), warning=True)
             return default
 
-_ISPACK_REXP = re.compile(r".+_pkg[^/\w].+", re.I)
-
-def insidePack(p):
-    if os.environ["IN_SEB_MODE"]:
-        return True if _insidePack(p) else _insideOldPack(p)
-    else:
-        return _insidePack(p)
-
-def isPack(p):
-    if os.environ["IN_SEB_MODE"]:
-        return True if _isPack(p) else _isOldPack(p)
-    else:
-        return _isPack(p)
-
-def _insidePack(p):
-
-    p = osp.dirname(pathNorm(p))
-    for sDirName in pathSplitDirs(p):
-        if _isPack(sDirName):
-            return True
-
-    return False
-
-def _isPack(p):
-
-    p = pathNorm(p)
-    sBaseName = osp.basename(p) if "/" in p else p
-
-    if "_" not in sBaseName:
-        return False
-
-    sPrefix = sBaseName.split("_", 1)[0]
-    if not sPrefix:
-        return False
-
-    return (sPrefix.lower() + "_") in ("pkg_", "lyr_")
-
-def _insideOldPack(p):
-
-    p = osp.dirname(pathNorm(p))
-    if "_pkg/" in p.lower():
-        return True
-
-    if _ISPACK_REXP.match(p):
-        return True
-
-    return False
-
-def _isOldPack(p):
-
-    sName = osp.basename(pathNorm(p))
-    if sName.lower().endswith("_pkg"):
-        return True
-
-    if _ISPACK_REXP.match(sName):
-        return True
-
-    return False
 
 _ICON_DIR_PATH = ""
 
@@ -245,29 +187,19 @@ def mkIconPath(sRelPath):
 
     return pathJoin(_ICON_DIR_PATH, sRelPath)
 
-def writePackContent(sPackDirPath, **kwargs):
-
-    packStat = kwargs.pop("packStat", None)
+def writePackContent(sPackDirPath, dirStat=None):
 
     sPackDirPath = pathNorm(sPackDirPath)
 
-    if not packStat:
-
-        packStat = os.stat(sPackDirPath)
-
-        if not isDirStat(packStat):
-            raise EnvironmentError("Path NOT a directory: '{}'".format(sPackDirPath))
-
-        if not isPack(sPackDirPath):
-            raise EnvironmentError("Directory NOT a package (must end with '_pkg'): '{}'"
-                                   .format(sPackDirPath))
+    if not dirStat:
+        dirStat = os.stat(sPackDirPath)
 
     sJsonPath = mkPackFilePath(sPackDirPath)
 
     iMtime = 0
     if not osp.exists(sJsonPath):
-        iMtime = packStat.st_mtime
-        iAtime = packStat.st_atime
+        iMtime = dirStat.st_mtime
+        iAtime = dirStat.st_atime
 
     try:
         open(sJsonPath, 'a+b').close() # create json file so it is listed by parseDirContent()
@@ -284,3 +216,93 @@ def readPackContent(sPackDirPath):
 
 def mkPackFilePath(sPackDirPath):
     return pathJoin(sPackDirPath, "_package.json")
+
+_ISPACK_REXP = re.compile(r".+_pkg[^/\w].+", re.I)
+
+def assertPack(p, dirStat=None):
+
+    if not dirStat:
+        dirStat = os.stat(pathNorm(p))
+
+    if isPack(p, fail=True, dirStat=dirStat):
+        return dirStat
+
+    return None
+
+def belowPack(p):
+
+    p = pathNorm(p)
+
+    if os.environ["IN_SEB_MODE"]:
+        return True if _belowPack(p) else _belowOldPack(p)
+    else:
+        return _belowPack(p)
+
+def isPack(p, fail=False, dirStat=None):
+
+    p = pathNorm(p)
+
+    if os.environ["IN_SEB_MODE"]:
+        bPackPath = True if _isPack(p) else _isOldPack(p)
+    else:
+        bPackPath = _isPack(p)
+
+    if not bPackPath:
+        if fail:
+            sMsg = ("Directory NOT a package (should start with 'pkg_' or 'lyr_'): '{}'."
+                    .format(osp.basename(p)))
+            raise EnvironmentError(sMsg)
+        else:
+            return False
+
+    if dirStat and not isDirStat(dirStat):
+        if fail:
+            raise EnvironmentError("Package path NOT a directory: '{}'".format(p))
+        else:
+            return False
+
+    return True
+
+def _belowPack(p):
+
+    p = osp.dirname(p)
+    for sDirName in pathSplitDirs(p):
+        if _isPack(sDirName):
+            return True
+
+    return False
+
+def _isPack(p):
+
+    sBaseName = osp.basename(p) if "/" in p else p
+
+    if "_" not in sBaseName:
+        return False
+
+    sPrefix = sBaseName.split("_", 1)[0]
+    if not sPrefix:
+        return False
+
+    return (sPrefix.lower() + "_") in ("pkg_", "lyr_")
+
+def _belowOldPack(p):
+
+    p = osp.dirname(p)
+    if "_pkg/" in p.lower():
+        return True
+
+    if _ISPACK_REXP.match(p):
+        return True
+
+    return False
+
+def _isOldPack(p):
+
+    sName = osp.basename(p)
+    if sName.lower().endswith("_pkg"):
+        return True
+
+    if _ISPACK_REXP.match(sName):
+        return True
+
+    return False

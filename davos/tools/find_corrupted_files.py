@@ -32,6 +32,8 @@ def scan(proj, sDbPath):
 
     library = proj.libraryFromDbPath(sDbPath)
 
+    sCurSite = proj.getCurrentSite()
+
     dbNodeDct = proj._db.findNodes({"file":{"$regex":"^{}".format(addEndSlash(sDbPath))},
                                     "source_size":{"$exists":True}}, asDict=True)
 
@@ -71,6 +73,14 @@ def scan(proj, sDbPath):
             continue
 
         rcEntry = library.entryFromDbPath(n.file, dbNode=False, assertLibrary=False)
+        if not rcEntry:
+            sOrigin = n.origin
+            if sOrigin and (sOrigin in n._data):
+                if ("synced_" + sOrigin in n._data):
+                    rcEntry = library.entryFromDbPath(n.file, weak=True, dbNode=False, assertLibrary=False)
+                    errorList.append((rcEntry, EnvironmentError("missing")))
+                continue
+
         rcEntry._cacheDbNode(n)
         if rcEntry.fileSize != rcEntry.sourceSize:
             foundList[i] = rcEntry

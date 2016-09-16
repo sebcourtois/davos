@@ -9,7 +9,7 @@ from tabulate import tabulate
 from pprint import pprint
 
 from davos.core.damproject import DamProject
-from pytd.util.fsutils import addEndSlash, pathNorm, copyFile
+from pytd.util.fsutils import addEndSlash, pathNorm, copyFile, pathResolve
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.logutils import logMsg
 from pytd.util.sysutils import timer, reloadModule, unicode_, toTimestamp
@@ -121,7 +121,7 @@ def report(foundList, errorList, sDbPath=""):
     print len(foundList), "bad on", numNodes, "files - scan errors:", len(errorList)
 
     sFileName = sDbPath.strip("/").replace("/", "_") + "_report.html"
-    sHtmlPath = ("C:/Users/sebcourtois/Documents/{}".format(sFileName))
+    sHtmlPath = pathResolve("%USERPROFILE%/Documents/{}".format(sFileName))
 
     sCharset = '<head>\n<meta charset="UTF-8">\n</head>\n'
     with codecs.open(sHtmlPath, "w", "utf_8") as fo:

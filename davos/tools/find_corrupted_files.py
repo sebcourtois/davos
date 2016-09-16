@@ -12,7 +12,7 @@ from davos.core.damproject import DamProject
 from pytd.util.fsutils import addEndSlash, pathNorm, copyFile, pathResolve
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.logutils import logMsg
-from pytd.util.sysutils import timer, reloadModule, unicode_, toTimestamp
+from pytd.util.sysutils import timer, reloadModule, unicode_, toTimestamp, toStr
 
 
 #reloadModule(p=r"C:\Users\sebcourtois\DEVSPACE\eclipse\quick_dev\quick_tool5.py")
@@ -87,7 +87,14 @@ def scan(proj, sDbPath):
 
     return foundList, errorList, sDbPath
 
-CMPS = {-1:"<", 0:"=", 1:">"}
+_CMPS = {-1:"<", 0:"=", 1:">"}
+
+def cmpStr(v1, v2):
+    try:
+        return _CMPS.get(cmp(v1, v2), "")
+    except Exception as e:
+        print toStr(e)
+        return ""
 
 def report(foundList, errorList, sDbPath=""):
 
@@ -106,10 +113,10 @@ def report(foundList, errorList, sDbPath=""):
                          rcEntry.author,
                          rcEntry.origin,
                          strftime(toTimestamp(rcEntry.dbMtime)),
-                         CMPS.get(cmp(rcEntry.dbMtime, rcEntry.fsMtime)),
+                         cmpStr(rcEntry.dbMtime, rcEntry.fsMtime),
                          strftime(toTimestamp(rcEntry.fsMtime)),
                          repr(rcEntry.fileSize),
-                         CMPS.get(cmp(rcEntry.fileSize, rcEntry.sourceSize)),
+                         cmpStr(rcEntry.fileSize, rcEntry.sourceSize),
                          repr(rcEntry.sourceSize),
                          sOnlineTime,
                          ))

@@ -105,21 +105,25 @@ def report(foundList, errorList, sDbPath=""):
     foundList = sorted((e for e in foundList if e), key=lambda e:e.dbMtime)
     table = []
     for rcEntry in foundList:
+        try:
+            dbnode = rcEntry._dbnode
+            sOnlineTime = strftime(long(dbnode.synced_online) / 1000) if dbnode.synced_online else ""
 
-        dbnode = rcEntry._dbnode
-        sOnlineTime = strftime(long(dbnode.synced_online) / 1000) if dbnode.synced_online else ""
+            texts = map(_u, (rcEntry.dbPath(),
+                             rcEntry.author,
+                             rcEntry.origin,
+                             strftime(toTimestamp(rcEntry.dbMtime)),
+                             cmpStr(rcEntry.dbMtime, rcEntry.fsMtime),
+                             strftime(toTimestamp(rcEntry.fsMtime)),
+                             repr(rcEntry.fileSize),
+                             cmpStr(rcEntry.fileSize, rcEntry.sourceSize),
+                             repr(rcEntry.sourceSize),
+                             sOnlineTime,
+                             ))
+        except Exception as e:
+            print toStr(e), ":", rcEntry.absPath()
+            continue
 
-        texts = map(_u, (rcEntry.dbPath(),
-                         rcEntry.author,
-                         rcEntry.origin,
-                         strftime(toTimestamp(rcEntry.dbMtime)),
-                         cmpStr(rcEntry.dbMtime, rcEntry.fsMtime),
-                         strftime(toTimestamp(rcEntry.fsMtime)),
-                         repr(rcEntry.fileSize),
-                         cmpStr(rcEntry.fileSize, rcEntry.sourceSize),
-                         repr(rcEntry.sourceSize),
-                         sOnlineTime,
-                         ))
         table.append(texts)
 
     headers = ["file", "author", "site", "published", "", "modified",

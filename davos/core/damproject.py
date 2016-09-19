@@ -278,8 +278,6 @@ class DamProject(object):
 
         self.loadConfigModule()
 
-        print ''
-
     def getAsset(self, sAstName):
         return DamAsset(self, name=sAstName)
 

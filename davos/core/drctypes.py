@@ -909,6 +909,7 @@ class DrcDir(DrcEntry):
     def setSyncRules(self, in_sRuleList, **kwargs):
 
         bRefresh = kwargs.pop("refresh", True)
+        bDbNode = kwargs.pop("dbNode", True)
         subDirList = kwargs.pop("onSubDirs", None)
         bDryRun = kwargs.pop("dryRun", False)
         bPrompt = kwargs.pop("prompt", False)
@@ -977,7 +978,7 @@ class DrcDir(DrcEntry):
         for rcEntry in rcEntryList:
             # set sync rules before actually applying sync data on each child nodes
             if rcEntry._askedToRefresh(bRefresh):
-                rcEntry.refresh(simple=True)
+                rcEntry.refresh(simple=True, dbNode=bDbNode)
 
             if (not bDryRun) and rcEntry.getPrpty("syncRules") != in_sRuleList:
                 if not rcEntry._setPrpty("syncRules", in_sRuleList):

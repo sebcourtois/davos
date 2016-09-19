@@ -535,14 +535,14 @@ class BrowserContextMenu(BaseContextMenu):
             raise RuntimeError("No template configured for '{}'".format(sSection))
 
         result = promptDialog(title='Please...',
-                            message='Entity Name: ',
-                            button=['OK', 'Cancel'],
-                            defaultButton='OK',
-                            cancelButton='Cancel',
-                            dismissString='Cancel',
-                            scrollableField=True,
-                            text=sSection + "_"
-                            )
+                              message='Entity Name: ',
+                              button=['OK', 'Cancel'],
+                              defaultButton='OK',
+                              cancelButton='Cancel',
+                              dismissString='Cancel',
+                              scrollableField=True,
+                              text=sSection + "_"
+                              )
 
         if result == 'Cancel':
             logMsg("Cancelled !" , warning=True)

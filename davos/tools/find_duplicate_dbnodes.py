@@ -64,7 +64,7 @@ def launch(dryRun=True, project=""):
                 n._data["time"] = sTime
 
                 itemData = tuple(toUnicode(n._data.get(f, "")) for f in sFieldList)
-                print itemData
+                print itemData[0]
                 item = TreeItem(topItem, itemData)
                 item.setCheckState(0, Qt.Unchecked)
                 item.setData(0, Qt.UserRole, n)

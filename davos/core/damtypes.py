@@ -6,7 +6,7 @@ from fnmatch import fnmatch
 from collections import OrderedDict
 
 from pytd.util.fsutils import iterPaths, ignorePatterns, copyFile, pathNorm
-from pytd.util.fsutils import normCase, pathRedir, pathEqual
+from pytd.util.fsutils import pathRedir, pathEqual
 from pytd.util.external import parse
 from pytd.util.sysutils import qtGuiApp, argToTuple
 from pytd.util.strutils import assertChars

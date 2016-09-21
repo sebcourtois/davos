@@ -1,4 +1,5 @@
 
+import os.path as osp
 import locale
 
 from PySide.QtCore import Qt
@@ -11,7 +12,7 @@ from davos.core.utils import isPack
 
 def choosePackages(parent=None, caption="", directory="", selectMode="single"):
 
-    dialog = QFileDialog(parent, caption, directory)
+    dialog = QFileDialog(parent, caption, osp.normcase(directory))
     dialog.setFileMode(QFileDialog.Directory)
     dialog.setFilter(QDir.NoDotAndDotDot | QDir.Dirs)# | QDir.Files)
     dialog.setNameFilters(["Packages ( pkg_* lyr_* )"])

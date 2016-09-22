@@ -259,10 +259,24 @@ class DamEntity(object):
                 if sSyncRuleList:
                     syncedDirDct[drcDir] = sSyncRuleList
 
+        dbCreateList = []
+        for rcDir in syncedDirDct.iterkeys():
+            initData = rcDir.getDbNodeInitData(syncRules=False)
+            dbCreateList.append(initData)
+
+        if not bDryRun:
+            newNodeList = self.project._db.createNodes(dbCreateList)
+
+            for dbnode in newNodeList:
+                library._addDbNodeToCache(dbnode)
+
+            for rcDir in syncedDirDct.iterkeys():
+                rcDir.refresh(simple=True, dbNode=False)
+
         for drcDir, sSyncRuleList in reversed(syncedDirDct.items()):
             #print drcDir, "default_sync_rules:", sSyncRuleList
             if not bDryRun:
-                drcDir.setSyncRules(sSyncRuleList, applyRules=True)
+                drcDir.setSyncRules(sSyncRuleList, applyRules=True, refresh=False)
 
         if bLog and sDestPathList:
             sSep = "\n    "

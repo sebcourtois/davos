@@ -376,10 +376,7 @@ class BrowserContextMenu(BaseContextMenu):
             logMsg("No {} selected: Canceled.".format(sRes.lower()), warning=True)
             return
 
-        for sSrcFilePath in sSrcPathList:
-            print pubDir.publishFile(sSrcFilePath, autoLock=True, autoUnlock=True)
-
-        pubDir.refresh(children=True)
+        pubDir._publishFiles(sSrcPathList, autoLock=True, autoUnlock=True)
 
     def chooseFiles(self, pubDir):
 

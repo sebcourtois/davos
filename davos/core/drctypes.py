@@ -18,7 +18,7 @@ from pytd.util.logutils import logMsg, forceLog
 from pytd.util.fsutils import pathJoin, pathSuffixed, normCase, sameFile
 from pytd.util.fsutils import isFileStat, isDirStat, statSig
 from pytd.util.fsutils import addEndSlash, pathNorm, pathRename, pathEqual
-from pytd.util.fsutils import pathRedir, pathSplitDirs
+from pytd.util.fsutils import pathRedir, pathSplitDirs, pathNormAll
 from pytd.util.fsutils import sha1HashFile
 from pytd.util.fsutils import iterPaths
 from pytd.util.qtutils import toQFileInfo
@@ -791,6 +791,22 @@ class DrcDir(DrcEntry):
     def __init__(self, drcLibrary, absPathOrInfo=None, **kwargs):
         super(DrcDir, self).__init__(drcLibrary, absPathOrInfo, **kwargs)
 
+    def _publishFiles(self, sSrcPathList, **kwargs):
+
+        resList = []
+        try:
+            count = len(sSrcPathList)
+            for i, sSrcPath in enumerate(sSrcPathList):
+                print "Publishing {}/{}: {}".format(i + 1, count, toStr(sSrcPath))
+                res = self.publishFile(sSrcPath, **kwargs)
+                resList.append(res)
+        finally:
+            try:
+                self.refresh(children=True)
+            except:
+                pass
+        return res
+
     def publishFile(self, sNewVersPath, **kwargs):
 
         sFilename = kwargs.pop("newName", os.path.basename(sNewVersPath))
@@ -952,16 +968,26 @@ class DrcDir(DrcEntry):
 
             library = self.library
 
-#            sQuery = "file:/^{}*/i sync_rules:/.+/".format(self.dbPath())
-#            ruledNodes = library._db.findNodes(sQuery)
-            sQuery = "sync_rules:/.+/"
-            ruledNodes = self.listChildDbNodes(sQuery, recursive=True)
-            #print len(ruledNodes), sQuery
+            ruledNodes = []
+            dbNodeList = self.listChildDbNodes(recursive=True)#dbNodeList = None
+#            if rcEntryList[0] == self:
+#                dbNodeList = self.listChildDbNodes(recursive=True)
+#                ruledNodes = list(n for n in dbNodeList if n.getField("sync_rules"))
+#            else:
+#                sQuery = "sync_rules:/.+/"
+#                ruledNodes = self.listChildDbNodes(sQuery, recursive=True)
+
+            ruledNodes = list(n for n in dbNodeList if n.getField("sync_rules"))
+            dbNodeDct = dict((n.file, n) for n in dbNodeList)
+
+            print "ruledNodes", len(ruledNodes)
 
             sExcludePaths = None
             if ruledNodes:
                 dbToAbsPath = library.dbToAbsPath
-                sExcludePaths = tuple(normCase(dbToAbsPath(n.file)) for n in ruledNodes)
+                sExcludePaths = tuple(pathNormAll(dbToAbsPath(n.file)) for n in ruledNodes)
+                for p in sExcludePaths:
+                    logMsg(p, log="debug")
 
             count = len(rcEntryList)
             for i, rcEntry in enumerate(rcEntryList):
@@ -971,11 +997,16 @@ class DrcDir(DrcEntry):
                 sAbsPathIter = rcEntry._beginApplySyncData(excludePaths=sExcludePaths)
                 sAbsPathList.extend(sAbsPathIter)
 
-                dbNodeList = rcEntry.listChildDbNodes(recursive=True)
-                if dbNodeList:
-                    dbNodeDct.update((n.file, n) for n in dbNodeList)
+#                if dbNodeList is None:
+#                    dbNodeList = rcEntry.listChildDbNodes(recursive=True)
+#
+#                if dbNodeList:
+#                    dbNodeDct.update((n.file, n) for n in dbNodeList)
+#
+#                dbNodeList = None
 
         for rcEntry in rcEntryList:
+
             # set sync rules before actually applying sync data on each child nodes
             if rcEntry._askedToRefresh(bRefresh):
                 rcEntry.refresh(simple=True, dbNode=bDbNode)
@@ -1096,23 +1127,23 @@ class DrcDir(DrcEntry):
 
                 if bDirNames:
                     if (sName.lower() == "_version"):
-                        #print "ignored:", pathJoin(sDirPath, sName)
+                        logMsg("ignored:", pathJoin(sDirPath, sName), log="debug")
                         sIgnoredList.append(sName)
                         continue
 
                 bPatrnMatched = False
                 for sPatrn in sPatrnList:
                     if fnmatch(sName, sPatrn):
-                        #print "ignored:", pathJoin(sDirPath, sName)
+                        logMsg("ignored:", pathJoin(sDirPath, sName), log="debug")
                         sIgnoredList.append(sName)
                         bPatrnMatched = True
                         break
                 if bPatrnMatched:
                     continue
 
-                p = normCase(pathJoin(sDirPath, sName))
+                p = pathNormAll(pathJoin(sDirPath, sName))
                 if p in sExcludePaths:
-                    #print "ignored:", pathJoin(sDirPath, sName)
+                    logMsg("ignored:", pathJoin(sDirPath, sName), log="debug")
                     sIgnoredList.append(sName)
 
             return sIgnoredList
@@ -2715,6 +2746,7 @@ class DrcPack(DrcFile):
 
         bInPlace = kwargs.pop("inPlace", False)
         bDryRun = kwargs.pop("dryRun", False)
+        beforeCopyFunc = kwargs.pop("beforeCopyCall", None)
 
         sCurRelPath = self.relPath()
         sDstPackPath = self.absPath()
@@ -2776,6 +2808,9 @@ class DrcPack(DrcFile):
                                    if sSubDir not in sSrcDirList)
 
         sCopyPackPath = sTmpPackPath if sTmpPackPath else sDstPackPath
+
+        if beforeCopyFunc:
+            beforeCopyFunc()
 
         try:
             # updates existing destination files

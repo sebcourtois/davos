@@ -879,7 +879,7 @@ class DrcDir(DrcEntry):
 
         if versFile:
             versFile.shotgunVersion = sgVersion
-            logMsg(u"\n" + u"Published {}\n       as {}.".format(sNewVersPath, versFile.dbPath()))
+            logMsg(u"Published {}\n       as {}.\n".format(sNewVersPath, versFile.dbPath()))
 
         return pubFile, versFile
 
@@ -1635,23 +1635,25 @@ Current file {cmp} than latest version !
         else:
             return privDir.library.getEntry(sPrivFilePath, **kwargs)
 
-    def differsFrom(self, sOtherFilePath):
+    def differsFrom(self, sNewVersPath, checksum=""):
 
-        sOtherChecksum = ""
+        sNewVersSum = checksum
 
-        sCurFilePath = self.absPath()
+        sCurAbsPath = self.absPath()
 
-        if pathEqual(sCurFilePath, sOtherFilePath):
-            return False, sOtherChecksum
+        if sameFile(sCurAbsPath, sNewVersPath):
+            return False, sNewVersSum
 
         sCurChecksum = self.getPrpty("checksum")
         if not sCurChecksum:
-            return True, sOtherChecksum
+            return True, sNewVersSum
 
-        sOtherChecksum = sha1HashFile(sOtherFilePath)
-        bDiffers = (sOtherChecksum != sCurChecksum)
+        if not sNewVersSum:
+            sNewVersSum = sha1HashFile(sNewVersPath)
 
-        return bDiffers, sOtherChecksum
+        bDiffers = (sNewVersSum != sCurChecksum)
+
+        return bDiffers, sNewVersSum
 
     def getPublicFile(self, weak=False, fail=False, **kwargs):
 
@@ -1866,6 +1868,7 @@ Current file {cmp} than latest version !
 
         bAutoUnlock = kwargs.pop("autoUnlock", True)
         bSaveChecksum = kwargs.pop("saveChecksum", False)
+        sNewVersSum = kwargs.pop("checksum", "")
         bAssertions = kwargs.pop("assertions", True)
         bSkipIfSame = kwargs.pop("skipIfSame", True)
         iSrcSize = kwargs.pop("sourceSize", None)
@@ -1876,7 +1879,7 @@ Current file {cmp} than latest version !
         if bAssertions:
             self._assertPublishable(sNewVersPath)
 
-        bDifferent, sSrcChecksum = self.differsFrom(sNewVersPath)
+        bDifferent, sNewVersSum = self.differsFrom(sNewVersPath, checksum=sNewVersSum)
         if (not bDifferent) and bSkipIfSame:
             logMsg("Skipping version of {0}: Same file.".format(self))
             return newVersFile, sgVersion
@@ -1914,7 +1917,7 @@ Current file {cmp} than latest version !
         try:
             newVersFile = self._createVersion(sNewVersPath, iNextVers, sComment,
                                               saveChecksum=bSaveChecksum,
-                                              checksum=sSrcChecksum,
+                                              checksum=sNewVersSum,
                                               sourceSize=iSrcSize)
         except Exception as e:
             self._abortPublish(e, newVersFile, sgVersion)
@@ -2739,7 +2742,13 @@ class DrcPack(DrcFile):
 
         return latestFile
 
-    def differsFrom(self, sOtherFilePath):
+    def differsFrom(self, sNewVersPath, checksum=""):
+
+        sCurAbsPath = self.absPath()
+
+        if sameFile(sCurAbsPath, sNewVersPath):
+            return False, ""
+
         return True, ""
 
     def _makeCopyOf(self, sSrcPackPath, **kwargs):

@@ -241,6 +241,35 @@ class DamProject(object):
             if drcLib:
                 yield drcLib
 
+    def getLibrary(self, sSpace, sLibSection, owner="", dbNode=True, weak=False,
+                   remember=True, tokens=None):
+        logMsg(log='all')
+
+        self._assertSpaceAndSection(sSpace, sLibSection)
+
+        sFullLibName = DrcLibrary.makeFullName(owner, sSpace, sLibSection)
+        drcLib = self.loadedLibraries.get(sFullLibName, None)
+
+        if not drcLib:
+            if tokens:
+                sLibPath = self.getPath(sSpace, sLibSection, resVars=False, tokens=tokens)
+            else:
+                sLibPath = self.getPath(sSpace, sLibSection)
+
+            drcLib = self.__libClass(sLibSection, sLibPath, sSpace, owner=owner,
+                                     project=self, dbNode=dbNode, remember=remember)
+            if weak:
+                return drcLib
+
+            if osp.isdir(sLibPath):
+                return drcLib
+            else:
+                logMsg("No such '{}': '{}'.".format(sFullLibName, sLibPath),
+                       warning=True)
+                return None
+
+        return drcLib
+
     def makeCurrent(self):
 
         self.loadEnviron(force=True)
@@ -283,35 +312,6 @@ class DamProject(object):
 
     def getShot(self, sShotName):
         return DamShot(self, name=sShotName)
-
-    def getLibrary(self, sSpace, sLibSection, owner="", dbNode=True, weak=False, remember=True,
-                   tokens=None):
-        logMsg(log='all')
-
-        self._assertSpaceAndSection(sSpace, sLibSection)
-
-        sFullLibName = DrcLibrary.makeFullName(owner, sSpace, sLibSection)
-        drcLib = self.loadedLibraries.get(sFullLibName, None)
-
-        if not drcLib:
-            if tokens:
-                sLibPath = self.getPath(sSpace, sLibSection, resVars=False, tokens=tokens)
-            else:
-                sLibPath = self.getPath(sSpace, sLibSection)
-
-            drcLib = self.__libClass(sLibSection, sLibPath, sSpace, owner=owner,
-                                     project=self, dbNode=dbNode, remember=remember)
-            if weak:
-                return drcLib
-
-            if osp.isdir(sLibPath):
-                return drcLib
-            else:
-                logMsg("No such '{}': '{}'.".format(sFullLibName, sLibPath),
-                       warning=True)
-                return None
-
-        return drcLib
 
     def getPath(self, sSpace, sSection, pathVar="", tokens=None, default="NoEntry", **kwargs):
 

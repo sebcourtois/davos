@@ -108,6 +108,8 @@ class DrcEntry(DrcMetaObject):
             self._qdir = QDir(sAbsPath)
             self._qdir.setFilter(QDir.NoDotAndDotDot | QDir.Dirs | QDir.Files)
 
+        self.name = fileInfo.fileName()
+
         if self.isPublic():
 
             cachedDbNode = self.loadDbNode(fromDb=False, fromCache=True)

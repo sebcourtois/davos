@@ -59,8 +59,8 @@ DrcEntryProperties = (
     {
     'type':'drc_base',
     'isMulti':False,
-    'accessor':'_qfileinfo',
-    'reader':'fileName()',
+    'accessor':'',
+    'reader':'',
     'uiEditable':Eds.Disabled,
     'uiVisible':False,
     'uiCategory':'010_General',

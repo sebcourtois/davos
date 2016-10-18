@@ -52,7 +52,7 @@ def deleteWastedDbNodes(bDryRun=True):
     if (not bDryRun) and numNodes:
         if raw_input("Delete these nodes ? (yes/no)").strip() == "yes":
             for n, _ in wastedDbNodes:
-                print "deleting", n
+                print "deleting", n.file
                 n.delete()
 
             proj = None

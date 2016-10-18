@@ -951,7 +951,7 @@ class DrcDir(DrcEntry):
             sMsg = "propagating sync flags:\n\n"
             sMsg += pformat(syncData, indent=0).strip().lstrip("{").rstrip("}")
             if ruledEntry:
-                sMsg += ("\n\n" + "inherited from {}".format(ruledEntry.relPath()))
+                sMsg += ("\n\n" + "inherited from {}".format(ruledEntry.dbPath()))
 
             if bPrompt:
                 sRes = confirmDialog(title='CONTINUE...',
@@ -2622,7 +2622,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         print self.relPath(), "will apply sync flags:"
         pprint(syncData)
         if ruledEntry:
-            print '...inherited from', ruledEntry
+            print 'inherited from', ruledEntry.dbPath()
 
         if (not bDryRun) and self.getPrpty("syncRules") != in_sRuleList:
             if not self._setPrpty("syncRules", in_sRuleList):

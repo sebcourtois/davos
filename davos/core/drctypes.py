@@ -1819,12 +1819,12 @@ Current file {cmp} than latest version !
                 obsoleteItems = []
                 for sRcName, outcomeFile in privOutcomeList:
                     timeDelta = privFile.fsMtime - outcomeFile.fsMtime
-                    if timeDelta > timedelta(0, 120):
+                    if timeDelta > timedelta(0, 600):
                         obsoleteItems.append((sRcName, outcomeFile))
 
                 if obsoleteItems:
                     _, sRcName = self.sectionAndNameFromConfig(fail=True)
-                    sErrMsg = ("Some outcome files are TOO OLD compared to current '{}':\n"
+                    sErrMsg = ("Outcome files TOO OLD compared to current '{}':\n"
                                .format(sRcName))
 
                     for sRcName, outcomeFile in obsoleteItems:
@@ -1833,15 +1833,16 @@ Current file {cmp} than latest version !
                             sFixMsg = "Do a 'Save And Capture' and retry publishing."
                         sErrMsg += "\n - " + (' : '.join((outcomeFile.name, sFixMsg)))
 
-                    confirmDialog(title='SORRY !',
-                                  message=sErrMsg,
-                                  button=["OK"],
-                                  defaultButton="OK",
-                                  cancelButton="OK",
-                                  dismissString="OK",
-                                  icon="critical")
-
-                    raise AssertionError(sErrMsg.replace("\n\n", "\n"))
+                    sResult = confirmDialog(title='WARNING !',
+                                            message=sErrMsg,
+                                            button=["Continue", "Abort"],
+                                            defaultButton="Continue",
+                                            cancelButton="Abort",
+                                            dismissString="Abort",
+                                            icon="warning")
+                    if sResult == "Abort":
+                        logMsg("Aborted !", warning=True)
+                        raise AssertionError(sErrMsg.replace("\n\n", "\n"))
 
             outcomePairs = tuple((f.getPublicFile(fail=True), f) for _, f in privOutcomeList)
             for pubOutcome, privOutcome in outcomePairs:

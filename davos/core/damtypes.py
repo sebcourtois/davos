@@ -395,7 +395,7 @@ class DamEntity(object):
         if len(sgTaskList) == 1:
             taskNameOrInfo = sgTaskList[0]
         else:
-            sTaskList = list(d['step']['name'] + ' | ' + d['content'] for d in sgTaskList)
+            sTaskList = list(d['step']['name'] + '|' + d['content'] for d in sgTaskList)
             sgTaskDct = dict(zip(sTaskList, sgTaskList))
 
             if in_sTaskList:

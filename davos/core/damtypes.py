@@ -198,6 +198,7 @@ class DamEntity(object):
             entityDir.loadChildDbNodes(recursive=True, noVersions=True)
 
         ruledDirDct = OrderedDict()
+        newDirList = []
         sSrcPathIter = iterPaths(sTemplatePath, ignoreFiles=ignorePatterns("*.db", ".*"))
         for sSrcPath in sSrcPathIter:
 
@@ -250,6 +251,7 @@ class DamEntity(object):
                 sSyncRuleList = []
                 if bDirCreated:
                     sSyncRuleList = drcDir.getParam("default_sync_rules", None)
+                    newDirList.append(drcDir)
                 else:
                     dbNode = drcDir.loadDbNode(fromDb=False)
                     if dbNode:
@@ -259,18 +261,18 @@ class DamEntity(object):
                 if sSyncRuleList:
                     ruledDirDct[drcDir] = sSyncRuleList
 
-        dbCreateList = []
-        for rcDir in ruledDirDct.iterkeys():
+        newDbNodeList = []
+        for rcDir in newDirList:
             initData = rcDir.getDbNodeInitData(syncRules=False)
-            dbCreateList.append(initData)
+            newDbNodeList.append(initData)
 
-        if dbCreateList and (not bDryRun):
-            newNodeList = self.project._db.createNodes(dbCreateList)
+        if newDbNodeList and (not bDryRun):
+            newDbNodeList = self.project._db.createNodes(newDbNodeList)
 
-            for dbnode in newNodeList:
+            for dbnode in newDbNodeList:
                 library._addDbNodeToCache(dbnode)
 
-            for rcDir in ruledDirDct.iterkeys():
+            for rcDir in newDirList:
                 rcDir.refresh(simple=True, dbNode=False)
 
         for drcDir, sSyncRuleList in reversed(ruledDirDct.items()):

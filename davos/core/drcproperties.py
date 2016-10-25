@@ -323,7 +323,7 @@ class DrcTimeProperty(DrcBaseProperty):
     def read(self):
         value = DrcBaseProperty.read(self)
         if type(value).__name__ == "QDateTime":
-            return value.toPython()
+            return value.toPython().replace(microsecond=0)
         elif value:
             return datetime.fromtimestamp(value)
 

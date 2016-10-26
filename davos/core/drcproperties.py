@@ -138,21 +138,6 @@ DrcEntryProperties = (
     'uiCategory':"060_Sync",
     }
 ),
-('dmnAngoulmSync',
-    syncProperty("dmn_angouleme", uiDisplay="Angouleme")
-),
-('dreamWallSync',
-    syncProperty("dream_wall", uiDisplay="DreamWall")
-),
-('pipangaiSync',
-    syncProperty("pipangai", uiDisplay="Pipangai")
-),
-('dmnParisSync',
-    syncProperty("dmn_paris", uiDisplay="Paris")
-),
-('onlineSync',
-    syncProperty("online", uiDisplay="Online")
-),
 )
 
 DrcFileProperties = [
@@ -233,6 +218,36 @@ DrcFileProperties = [
     'uiVisible':True,
     'uiDisplay':'Published From',
     'uiCategory':'045_Version',
+    }
+),
+('syncAngouleme',
+    syncProperty("dmn_angouleme", uiDisplay="Angouleme")
+),
+('syncDreamwall',
+    syncProperty("dream_wall", uiDisplay="DreamWall")
+),
+('syncPipangai',
+    syncProperty("pipangai", uiDisplay="Pipangai")
+),
+('syncParis',
+    syncProperty("dmn_paris", uiDisplay="Paris")
+),
+('syncOnline',
+    syncProperty("online", uiDisplay="Online")
+),
+('syncDisabled',
+    {
+    'type':'db_bool',
+    'isMulti':False,
+    'default':0,
+    'accessor':'_dbnode',
+    'reader':'getField(sync_disabled)',
+    'writer':'setField(sync_disabled)',
+    'lazy':True,
+    'copyable':True,
+    'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,
+    'uiVisible':True,
+    'uiCategory':"060_Sync",
     }
 ),
 ('locked',
@@ -390,6 +405,10 @@ class DbBoolProperty(DbIntProperty):
 
     def read(self):
         return bool(DbIntProperty.read(self))
+
+    def castToWrite(self, in_value):
+        value = DbIntProperty.castToWrite(self, in_value)
+        return value if value else None
 
 class DbSizeProperty(DbIntProperty):
 

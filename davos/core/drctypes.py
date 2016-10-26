@@ -2258,7 +2258,9 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         #sLoggedUser = self.library.project.loggedUser().loginName
 
-        if saveChecksum and isinstance(self, DrcPack):
+        bIsPack = isinstance(self, DrcPack)
+
+        if saveChecksum and bIsPack:
             logMsg("Package does not support checksum yet", warning=True)
             saveChecksum = False
 
@@ -2299,6 +2301,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         versData = dict((k, v) for k, v in versData.iteritems() if v not in ("", None))
         versData['file'] = versionFile.dbPath()
         versData["ongoing_copy"] = 1
+        if bIsPack:
+            versData["sync_disabled"] = 1
 
         headNode = self.loadDbNode()
 
@@ -3044,6 +3048,11 @@ class DrcPack(DrcFile):
         #print newInfo
 
         return newInfo
+
+    def getDbNodeInitData(self, data=None, **kwargs):
+        initData = DrcFile.getDbNodeInitData(self, data=data, **kwargs)
+        initData["sync_disabled"] = 1
+        return initData
 
     def contentFilePath(self):
         return mkPackFilePath(self.absPath())

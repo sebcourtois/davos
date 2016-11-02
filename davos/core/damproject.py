@@ -53,7 +53,7 @@ class DamProject(object):
         sProjName = projectNameFromPath(p)
         if not sProjName:
             if fail:
-                raise ValueError("Could NOT resolve a KNOWN PROJECT from '{}'"
+                raise ValueError("Path NOT part of a KNOWN PROJECT: '{}'"
                                  .format(p))
             return None
 

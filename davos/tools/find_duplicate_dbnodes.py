@@ -31,9 +31,14 @@ def launch(dryRun=True, project=""):
     dbNodeDct = {}
 
     sFieldSet = set()
-    for n in proj.findDbNodes():
-        sFieldSet.update(n._data.iterkeys())
-        dbNodeDct.setdefault(n.file.lower(), []).append(n)
+
+    print "Querying all dbnodes..."
+    dbNodeList = proj.findDbNodes()
+    print "Got {} dbnodes.".format(len(dbNodeList))
+
+    for dbnode in dbNodeList:
+        sFieldSet.update(dbnode._data.iterkeys())
+        dbNodeDct.setdefault(dbnode.file.lower(), []).append(dbnode)
 
     dlg = QuickTreeDialog()
     treeWdg = dlg.treeWidget

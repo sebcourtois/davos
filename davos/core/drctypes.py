@@ -2237,7 +2237,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         sgVersionData["sg_status_list"] = sStatusCode
 
-        if sStatusCode == "wfa" and taskConf.get("upd_status_art", False):
+        sgStep = sgTask["step"]
+        sStep = sgStep.get("name", sgStep.get("code", ""))
+
+        if sStatusCode == "wfa" and sStep.lower() != "rendering" and taskConf.get("upd_status_art", False):
             sValidStatusList = shotgundb.getAvailableStatuses("Version", "sg_status_art")
             if sStatusCode in sValidStatusList:
                 sgVersionData["sg_status_art"] = sStatusCode
@@ -2354,7 +2357,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                                          moreData=sgVersionData)
 
         sStatus = sgVersion.get("sg_status_list")
-        if sStatus == "wfa":
+        sgStep = sgTask["step"]
+        sStep = sgStep.get("name", sgStep.get("code", ""))
+        
+        if sStatus == "wfa" and sStep.lower() != "rendering":
             taskData = {"sg_status_list":"wfa"}
             try:
                 proj.updateSgEntity(sgTask, **taskData)

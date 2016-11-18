@@ -2294,8 +2294,11 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         if sOrigin:
             versionFile._setPrpty("origin", sOrigin, write=False)
 
-        sPropertyList = ("checksum", "comment", "currentVersion",
-                         "sourceFile", "sourceSize", "origin")
+        versionFile._setPrpty("syncDisabled", self.syncDisabled, write=False)
+        versionFile._setPrpty("syncAtNight", self.syncAtNight, write=False)
+
+        sPropertyList = ("checksum", "comment", "currentVersion", "sourceFile",
+                         "sourceSize", "origin", "syncDisabled", "syncAtNight")
         versData = versionFile.dataToStore(sPropertyList)
 
         syncData = self.getSyncData()
@@ -2304,8 +2307,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         versData = dict((k, v) for k, v in versData.iteritems() if v not in ("", None))
         versData['file'] = versionFile.dbPath()
         versData["ongoing_copy"] = 1
-        if bIsPack:
-            versData["sync_disabled"] = 1
+#        if bIsPack:
+#            versData["sync_disabled"] = 1
 
         headNode = self.loadDbNode()
 
@@ -3057,7 +3060,8 @@ class DrcPack(DrcFile):
 
     def getDbNodeInitData(self, data=None, **kwargs):
         initData = DrcFile.getDbNodeInitData(self, data=data, **kwargs)
-        initData["sync_disabled"] = 1
+        if not self.isVersionFile():
+            initData["sync_disabled"] = 1
         return initData
 
     def contentFilePath(self):

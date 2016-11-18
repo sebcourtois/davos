@@ -7,7 +7,7 @@ import csv
 #import itertools as itl
 
 from PySide import QtGui
-from PySide.QtGui import QTreeWidgetItem, QTreeWidgetItemIterator
+from PySide.QtGui import QTreeWidgetItemIterator
 from PySide.QtCore import Qt
 
 from pytd.util.qtutils import setWaitCursor
@@ -22,14 +22,6 @@ from pytd.gui.dialogs import QuickTreeDialog, confirmDialog
 
 osp = os.path
 
-class TreeItem(QTreeWidgetItem):
-
-    def __init__(self, *args, **kwargs):
-        super(TreeItem, self).__init__(*args, **kwargs)
-
-        if kwargs.get("checkable", True):
-            self.setFlags(self.flags() | Qt.ItemIsTristate)
-            self.setCheckState(0, Qt.Unchecked)
 
 def iterMissingPathItems(proj, sEntityType, sgEntityList, parentDirs=None, update=False):
 
@@ -291,20 +283,6 @@ def launch(rootDirList, update=False, dryRun=True, project="", dialogParent=None
             if drcDir:
                 drcDir.setSyncRules(drcDir.syncRules)
 
-def loadTreeItem(parent, sItemPath, sTextList, flags=None, userData=None, **kwargs):
-
-    global TREE_ITEM_DCT
-
-    item = TreeItem(parent, sTextList, **kwargs)
-    TREE_ITEM_DCT[sItemPath] = item
-
-    if flags is not None:
-        item.setFlags(flags)
-
-    if userData is not None:
-        item.setData(0, Qt.UserRole, userData)
-
-    return item
 
 def createFromCsv(sEntityType, sCsvFilePath, project="", **kwargs):
 

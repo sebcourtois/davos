@@ -460,8 +460,8 @@ class DamEntity(object):
         sSection = self.confSection
         depTypes = self.project.getDependencyTypes(sSection, sRcName)
         if not depTypes:
-            raise EnvironmentError(u"No dependency types configured for '{}'."
-                                   .format(sSection))
+            raise EnvironmentError(u"No dependency types configured for '{}{}'."
+                                   .format(sSection, "|" + sRcName if sRcName else ""))
         try:
             depConfDct = depTypes[sDepType]
         except KeyError:

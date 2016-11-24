@@ -331,7 +331,7 @@ class DamEntity(object):
     def _getSgInfo(self):
         raise NotImplementedError("Must be implemented in sub-classes")
 
-    def listSgTasks(self, in_sStepCodes=None, fail=False):
+    def listSgTasks(self, in_sStepCodes=None, fail=False, moreFields=None, moreFilters=None):
 
         sStepCodes = argToTuple(in_sStepCodes)
 
@@ -342,7 +342,9 @@ class DamEntity(object):
         if sStepCodes:
             sgSteps = self.getSgSteps(*sStepCodes)
 
-        sgTaskList = proj._shotgundb.getTasks(sgEntity, sgSteps)
+        sgTaskList = proj._shotgundb.getTasks(sgEntity, sgSteps,
+                                              moreFields=moreFields,
+                                              moreFilters=moreFilters)
         if (not sgTaskList) and fail:
             if sStepCodes:
                 msg = ("<{}> No Shotgun Tasks found for given steps: {}"

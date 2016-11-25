@@ -141,7 +141,6 @@ DrcEntryProperties = (
 )
 
 DrcFileProperties = [
-
 ('lockOwner',
     {
     'type':'db_str',
@@ -244,7 +243,7 @@ DrcFileProperties = [
     'reader':'getField(sync_disabled)',
     'writer':'setField(sync_disabled)',
     'lazy':True,
-    'copyable':True,
+    'copyable':False,
     'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,
     'uiVisible':True,
     'uiCategory':"060_Sync",
@@ -259,7 +258,22 @@ DrcFileProperties = [
     'reader':'getField(sync_at_night)',
     'writer':'setField(sync_at_night)',
     'lazy':True,
-    'copyable':True,
+    'copyable':False,
+    'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,
+    'uiVisible':True,
+    'uiCategory':"060_Sync",
+    }
+),
+('syncPriority',
+    {
+    'type':'db_int',
+    'isMulti':False,
+    'default':False,
+    'accessor':'_dbnode',
+    'reader':'getField(sync_priority)',
+    'writer':'setField(sync_priority)',
+    'lazy':True,
+    'copyable':False,
     'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,
     'uiVisible':True,
     'uiCategory':"060_Sync",

@@ -15,13 +15,13 @@ from pytd.util.sysutils import hostApp#, qtGuiApp
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
 
-from .drclibrary import DrcLibrary
-from .damtypes import DamUser, DamAsset, DamShot
-from .authtypes import HellAuth
-from .utils import getConfigModule
-from .dbtypes import DrcDb
-from .utils import projectNameFromPath
-from .drctypes import DrcEntry, DrcFile
+from davos.core.authtypes import DamasAuth, ShotgunAuth, DualAuth, HellAuth
+from davos.core.drclibrary import DrcLibrary
+from davos.core.drctypes import DrcEntry, DrcFile
+from davos.core.damtypes import DamUser, DamAsset, DamShot
+from davos.core.utils import getConfigModule
+from davos.core.dbtypes import DrcDb
+from davos.core.utils import projectNameFromPath
 
 LIBRARY_SPACES = ("public", "private")
 
@@ -87,7 +87,7 @@ class DamProject(object):
 
         if not kwargs.pop("empty", False):
 
-            if not proj.init():
+            if not proj.init(**kwargs):
                 return None
 
             proj.loadLibraries()
@@ -108,7 +108,9 @@ class DamProject(object):
         self._authobj = None
         self._itemmodel = None
         self.__loggedUser = None
-
+        self.__userid = ""
+        self.__passwd = ""
+        self.__authClass = None
         self.authenticated = False
         self.loadedLibraries = {}
 
@@ -119,8 +121,14 @@ class DamProject(object):
 
         self.__confLibraries = self.getVar("project", "libraries")
 
-    def init(self):
+    def init(self, **kwargs):
         logMsg(log='all')
+
+        self.__userid = kwargs.pop("user", "")
+        self.__passwd = kwargs.pop("password", "")
+
+        bShotgun = kwargs.pop("shotgun", True)
+        bDamas = kwargs.pop("damas", True)
 
         bExists = self._instanceExists()
         if bExists and self.isAuthenticated():
@@ -128,15 +136,23 @@ class DamProject(object):
 
         print "<{}> Initializing...".format(self)
 
-        #self.reset()
+        if bShotgun:
+            self.__initShotgun()
+            if not bDamas:
+                self.__authClass = ShotgunAuth
 
-        self.__initShotgun()
-        self.__initDamas()
+        if bDamas:
+            self.__initDamas()
+            if not bShotgun:
+                self.__authClass = DamasAuth
+
+        if bShotgun and bDamas:
+            self.__authClass = DualAuth
 
         if not self.authenticate(renew=True):
             return False
 
-        if inDevMode():
+        if inDevMode() and kwargs.pop("checkTemplates", True):
             sMissingPathList = []
             self._checkTemplatePaths(sMissingPathList)
             if sMissingPathList:
@@ -165,7 +181,8 @@ class DamProject(object):
         if renew or (not self._authobj):
             self._authobj = self.getAuthenticator()
 
-        userData = self._authobj.authenticate()
+        userData = self._authobj.authenticate(user=self.__userid,
+                                              password=self.__passwd)
 
         if not self.isAuthenticated():
             return False
@@ -181,14 +198,19 @@ class DamProject(object):
 
     def getAuthenticator(self):
 
-        sAuthFullName = self.getVar("project", "authenticator_class", "")
-        if not sAuthFullName:
-            return HellAuth()
-        else:
-            sAuthMod, sAuthClass = sAuthFullName.rsplit(".", 1)
-            exec("from {} import {}".format(sAuthMod, sAuthClass))
+#        sAuthFullName = self.getVar("project", "authenticator_class", "")
+#        if not sAuthFullName:
+#            return HellAuth()
+#        else:
+#            sAuthMod, sAuthClass = sAuthFullName.rsplit(".", 1)
+#            exec("from {} import {}".format(sAuthMod, sAuthClass))
+#
+#            return eval(sAuthClass)(self)
 
-            return eval(sAuthClass)(self)
+        if not self.__authClass:
+            return HellAuth()
+
+        return self.__authClass(self)
 
     def isAuthenticated(self):
 
@@ -1411,15 +1433,16 @@ class DamProject(object):
 
     def __initShotgun(self):
 
-        sFullName = self.getVar("project", "shotgun_class", "")
-        if not sFullName:
-            return
+#        sFullName = self.getVar("project", "shotgun_class", "")
+#        if not sFullName:
+#            return
 
-        sgCls = importClass(sFullName, globals(), locals())
+        #sgCls = importClass(sFullName, globals(), locals())
+        from zomblib.shotgunengine import ShotgunEngine
 
         print "connecting to shotgun..."
 
-        self._shotgundb = sgCls(self.name)
+        self._shotgundb = ShotgunEngine(self.name)
 
     def __initDamas(self):
 

@@ -97,7 +97,7 @@ class DamasAuth(Authenticator):
             userData = {"login":sLogin}
 
             if kwargs.get("writeCookie", True):
-                self._writeTokenData()
+                self._writeTokenData(tokenData)
 
         return userData
 

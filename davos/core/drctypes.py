@@ -2296,9 +2296,11 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         versionFile._setPrpty("syncDisabled", self.syncDisabled, write=False)
         versionFile._setPrpty("syncAtNight", self.syncAtNight, write=False)
+        versionFile._setPrpty("syncPriority", self.syncPriority, write=False)
 
-        sPropertyList = ("checksum", "comment", "currentVersion", "sourceFile",
-                         "sourceSize", "origin", "syncDisabled", "syncAtNight")
+        sPropertyList = ("checksum", "comment", "currentVersion",
+                         "sourceFile", "sourceSize", "origin",
+                         "syncDisabled", "syncAtNight", "syncPriority")
         versData = versionFile.dataToStore(sPropertyList)
 
         syncData = self.getSyncData()
@@ -3057,12 +3059,6 @@ class DrcPack(DrcFile):
         #print newInfo
 
         return newInfo
-
-    def getDbNodeInitData(self, data=None, **kwargs):
-        initData = DrcFile.getDbNodeInitData(self, data=data, **kwargs)
-        if not self.isVersionFile():
-            initData["sync_disabled"] = 1
-        return initData
 
     def contentFilePath(self):
         return mkPackFilePath(self.absPath())

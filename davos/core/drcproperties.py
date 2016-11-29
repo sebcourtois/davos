@@ -243,7 +243,7 @@ DrcFileProperties = [
     'reader':'getField(sync_disabled)',
     'writer':'setField(sync_disabled)',
     'lazy':True,
-    'copyable':False,
+    'copyable':True,
     'uiEditable':Eds.Enabled if inDevMode() else Eds.Disabled,
     'uiVisible':True,
     'uiCategory':"060_Sync",

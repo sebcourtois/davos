@@ -268,7 +268,7 @@ DrcFileProperties = [
     {
     'type':'db_int',
     'isMulti':False,
-    'default':False,
+    'default':0,
     'accessor':'_dbnode',
     'reader':'getField(sync_priority)',
     'writer':'setField(sync_priority)',
@@ -420,12 +420,13 @@ class DbIntProperty(DbBaseProperty):
     def read(self):
         value = DbBaseProperty.read(self)
         if isinstance(value, basestring):
-            return int(value) if value else 0
+            return int(value) if value else self.defaultValue()
         return value
 
     def castToWrite(self, in_value):
         value = DbBaseProperty.castToWrite(self, in_value)
-        return int(value) if value else 0
+        value = int(value) if value else 0
+        return value if value != self.defaultValue() else None
 
 class DbBoolProperty(DbIntProperty):
 

@@ -2294,9 +2294,13 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         if sOrigin:
             versionFile._setPrpty("origin", sOrigin, write=False)
 
-        versionFile._setPrpty("syncDisabled", self.syncDisabled, write=False)
         versionFile._setPrpty("syncAtNight", self.syncAtNight, write=False)
         versionFile._setPrpty("syncPriority", self.syncPriority, write=False)
+
+        if self.syncAtNight:
+            versionFile._setPrpty("syncDisabled", True, write=False)
+        else:
+            versionFile._setPrpty("syncDisabled", self.syncDisabled, write=False)
 
         sPropertyList = ("checksum", "comment", "currentVersion",
                          "sourceFile", "sourceSize", "origin",

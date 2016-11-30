@@ -691,8 +691,34 @@ class DrcEntry(DrcMetaObject):
         sPath = self.absPath()
         return showPathInExplorer(sPath, **kwargs)
 
+    def copyValuesFrom(self, srcobj, moreDbData=None):
+
+        sPropertyList = []
+
+        for sProperty, _ in self.__class__.propertiesDctItems:
+
+            srcprpty = srcobj.metaProperty(sProperty)
+            if not srcprpty:
+                continue
+
+            if srcprpty.isCopyable():
+                value = srcprpty.getattr_()
+                # deferred write of all values
+                self._setPrpty(sProperty, value, write=False)
+                sPropertyList.append(sProperty)
+
+        return self.writeAllValues(sPropertyList, moreDbData)
+
+    def writeAllValues(self, propertyNames=None, moreDbData=None):
+        self._writingValues_ = True
+        try:
+            res = self._writeAllValues(propertyNames, moreDbData)
+        finally:
+            self._writingValues_ = False
+        return res
+
     '@forceLog(log="debug")'
-    def _writeAllValues(self, propertyNames=None):
+    def _writeAllValues(self, propertyNames=None, moreDbData=None):
 
         cls = self.__class__
         sPropertyList = tuple(cls._iterPropertyArg(propertyNames))
@@ -710,6 +736,9 @@ class DrcEntry(DrcMetaObject):
         DrcMetaObject._writeAllValues(self, propertyNames=sOtherPrptySet)
 
         data = self.dataToStore(sDbNodePrptySet)
+        if moreDbData:
+            data.update(moreDbData)
+
         data = dict((k, v) for k, v in data.iteritems() if v not in ("", None))
 
         logMsg("Writing DbNode data:", data, self, log='debug')
@@ -1984,7 +2013,12 @@ Continue publishing WITHOUT Shotgun Version ??"
         while True:
             bUndoable = True
             try:
-                self.copyValuesFrom(newVersFile)
+                data = {"ongoing_copy":1}
+                if isinstance(self, DrcPack) and self._dbnode:
+                    if self._dbnode.getField("pkg_version_name_fixed", None) is None:
+                        data["pkg_version_name_fixed"] = iNextVers
+                
+                self.copyValuesFrom(newVersFile, moreDbData=data)
 
                 sAbsPath = self.absPath()
                 if bDifferent:
@@ -2278,7 +2312,6 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         versionFile._setPrpty("comment", sComment, write=False)
         versionFile._setPrpty("sourceFile", sNewVersPath, write=False)
-        #versionFile._setPrpty("author", sLoggedUser, write=False)
         versionFile._setPrpty("currentVersion", iVersion, write=False)
 
         iSrcSize = sourceSize
@@ -2304,7 +2337,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         sPropertyList = ("checksum", "comment", "currentVersion",
                          "sourceFile", "sourceSize", "origin",
-                         "syncDisabled", "syncAtNight", "syncPriority")
+                         "syncDisabled", "syncAtNight", "syncPriority",
+                         )
         versData = versionFile.dataToStore(sPropertyList)
 
         syncData = self.getSyncData()
@@ -2405,7 +2439,15 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                 self.refresh(simple=True)
             v = self.currentVersion
 
-        sFilename = self.nameFromVersion(v)
+        sFilename = ""
+        if isinstance(self, DrcPack):
+            fixedAtVersion = self._dbnode.getField("pkg_version_name_fixed", None)
+            if (fixedAtVersion is None) or (v < fixedAtVersion):
+                sFilename = DrcFile.nameFromVersion(self, v)
+
+        if not sFilename:
+            sFilename = self.nameFromVersion(v)
+
         sFilePath = pathJoin(self.versionDirPath(), sFilename)
 
         if weak:
@@ -3063,6 +3105,9 @@ class DrcPack(DrcFile):
         #print newInfo
 
         return newInfo
+
+    def nameFromVersion(self, v):
+        return self.name + mkVersionSuffix(v)
 
     def contentFilePath(self):
         return mkPackFilePath(self.absPath())

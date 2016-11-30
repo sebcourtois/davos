@@ -276,11 +276,11 @@ class DbNode(object):
     def isDirty(self):
         return self.__dirty
 
-    def getField(self, sField, fail=False):
+    def getField(self, sField, default="", fail=False):
         if fail:
             return self._data[sField]
         else:
-            return self._data.get(sField, "")
+            return self._data.get(sField, default)
 
     def setField(self, sField, value, useCache=False):
 

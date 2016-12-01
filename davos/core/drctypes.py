@@ -2440,7 +2440,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
             v = self.currentVersion
 
         sFilename = ""
-        if isinstance(self, DrcPack):
+        if isinstance(self, DrcPack) and self._dbnode:
             fixedAtVersion = self._dbnode.getField("pkg_version_name_fixed", None)
             if (fixedAtVersion is None) or (v < fixedAtVersion):
                 sFilename = DrcFile.nameFromVersion(self, v)

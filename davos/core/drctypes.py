@@ -1491,12 +1491,21 @@ Current file {cmp} than latest version !
 
         pubFile = self if self.isPublic() else self.getPublicFile(fail=True)
 
+        proj = pubFile.library.project
+
         damEntity = pubFile.getEntity()
         if damEntity:
-            sRcList = pubFile.getParam("outcomes", [])
-            for sRcName in sRcList:
-                pubOutFile = damEntity.getRcFile("public", sRcName, fail=True)
-                yield sRcName, pubOutFile
+            sOutRcList = []
+
+            sSection, sCurRcName = pubFile.sectionAndNameFromConfig(fail=False)
+            if (sSection and sCurRcName):
+                sOutRcList = proj.getRcParam(sSection, sCurRcName, "outcomes", default=[])
+
+            for sOutRcName in sOutRcList:
+                bCreate = proj.getRcParam(sSection, sOutRcName, "auto_create", default=False)
+                pubOutFile = damEntity.getRcFile("public", sOutRcName, fail=True, 
+                                                 weak=weak, create=bCreate)
+                yield sOutRcName, pubOutFile
 
     def getEditFile(self, v=None, w=None, weak=False):
 

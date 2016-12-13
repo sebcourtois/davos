@@ -2292,10 +2292,10 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 #                                 .format(sStatusCode, sValidStatusList))
         return sgVersionData
 
-    def _createVersion(self, sNewVersPath, iVersion, sComment,
+    def _createVersion(self, sNewVersPath, v, sComment,
                           saveChecksum=False, checksum="", sourceSize=None):
 
-        versionFile = self.getVersionFile(iVersion, weak=True, dbNode=True, refresh=True)
+        versionFile = self.getVersionFile(v, weak=True, dbNode=True, refresh=True)
         dbnode = versionFile._dbnode
         if dbnode:
             sMsg = ("Version ALREADY exists: {}"
@@ -2321,7 +2321,7 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         versionFile._setPrpty("comment", sComment, write=False)
         versionFile._setPrpty("sourceFile", sNewVersPath, write=False)
-        versionFile._setPrpty("currentVersion", iVersion, write=False)
+        versionFile._setPrpty("currentVersion", v, write=False)
 
         iSrcSize = sourceSize
         if iSrcSize is None:
@@ -2336,12 +2336,13 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         if sOrigin:
             versionFile._setPrpty("origin", sOrigin, write=False)
 
-        versionFile._setPrpty("syncAtNight", self.syncAtNight, write=False)
         versionFile._setPrpty("syncPriority", self.syncPriority, write=False)
 
-        if self.syncAtNight:
+        if self.syncAtNight or (iSrcSize > int(5e+9)):
+            versionFile._setPrpty("syncAtNight", True, write=False)
             versionFile._setPrpty("syncDisabled", True, write=False)
         else:
+            versionFile._setPrpty("syncAtNight", self.syncAtNight, write=False)
             versionFile._setPrpty("syncDisabled", self.syncDisabled, write=False)
 
         sPropertyList = ("checksum", "comment", "currentVersion",
@@ -2356,8 +2357,6 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
         versData = dict((k, v) for k, v in versData.iteritems() if v not in ("", None))
         versData['file'] = versionFile.dbPath()
         versData["ongoing_copy"] = 1
-#        if bIsPack:
-#            versData["sync_disabled"] = 1
 
         headNode = self.loadDbNode()
 
@@ -2733,6 +2732,13 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
                 return sProducer, damEntity.getPath("public", sProducer)
 
         return "", ""
+
+    def getDbNodeInitData(self, data=None, **kwargs):
+        initData = DrcEntry.getDbNodeInitData(self, data=data, **kwargs)
+        iSyncPrio = self.getParam("default_sync_priority", None)
+        if iSyncPrio:
+            initData["sync_priority"] = iSyncPrio
+        return initData
 
     def assertFreeToPublish(self):
 

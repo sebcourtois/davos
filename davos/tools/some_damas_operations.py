@@ -1,17 +1,26 @@
 
+from itertools import groupby
+from datetime import datetime
+
+from tabulate import tabulate
+
 from pytd.util.sysutils import inDevMode, timer, toStr, argToTuple
 #from pytd.util.qtutils import setWaitCursor
 from pytd.util.logutils import logMsg
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.systypes import MemSize
-from itertools import groupby
+
 
 try:
     import davos_env
     davos_env.load()
 except ImportError:pass
 
+from davos.core.damproject import DamProject
 from davos.core.damtypes import DamAsset, DamShot
+
+if __name__ in ("__main__", "__builtin__"):
+    proj = DamProject("zombillenium", shotgun=False, checkTemplates=False)
 
 def deleteJunkDirDbNodes(proj, dryRun=True):
 
@@ -290,4 +299,71 @@ def benchmark(proj):
     for sQuery in sQueryList:
         test(sQuery)
 
+def logSyncQueue(proj, sSite, sWay, sumOnly=False):
 
+    if sSite not in proj.listAllSites():
+        raise ValueError("Unkown site: '{}'".format(sSite))
+
+    if sWay == "up":
+        query = {
+        "ongoing_copy": {"$exists":False},
+        "sync_disabled":{"$exists":False},
+        "online":"1", "file":{"$exists": True},
+        "origin":sSite, "$or": [{"$where": "this.synced_online < this.time"},
+                                  {"synced_online":{"$exists":False}}],
+        }
+        sort = {"sync_priority":-1, "time":1}
+    elif sWay == "dn":
+        query = {
+        "synced_online":{"$exists": True},
+        "sync_disabled":{"$exists":False},
+        sSite:"1", "$or": [{"synced_" + sSite:{"$exists":False}},
+                            {"$where":"this.synced_{} < this.synced_online".format(sSite)}],
+        "origin": {"$ne": sSite}
+        }
+        sort = {"sync_priority":-1, "time":1}
+    else:
+        raise ValueError("Invalid 'way' argument: '{}'".format(sWay))
+
+    #query.update({"file":"REGEX_\-v\d{3}\.mov$"})
+
+    allNodeList = proj._db.findNodes(query, sort=sort)
+    #print query
+
+    table = []
+    count = 0
+    totalSize = 0
+    for n in allNodeList:
+        #print n.dataRepr("file", "time", "sync_disabled", "source_size")
+        sSize = ""
+        if n.source_size:
+            count += 1
+            totalSize += n.source_size
+
+            if sumOnly:
+                continue
+
+            sSize = "{:.2cM}".format(MemSize(n.source_size))
+            sTime = datetime.fromtimestamp(n.time / 1000).strftime("%Y-%m-%d %H:%M:%S")
+
+            table.append((n.file, sSize, sTime, n.origin,
+                          n.getField("sync_at_night"),
+                          n.getField("sync_disabled"),
+                          n.getField("sync_priority"),))
+        #print n.dataRepr()
+
+    if table:
+        headers = ["file", "size", "time", "origin", "SN", "SD", "SP"]
+        print tabulate(table, headers, tablefmt="simple")
+
+    print "{} nodes - {:.2cM} - {} - {}".format(count, (MemSize(totalSize)),
+                                                sWay.upper(),
+                                                sSite)
+
+def sumAllSyncQueues(proj):
+
+    for sWay in ("up", "dn"):
+        for sSite in proj.listAllSites():
+            if sSite == "online":
+                continue
+            logSyncQueue(proj, sSite, sWay, sumOnly=True)

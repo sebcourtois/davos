@@ -1356,6 +1356,9 @@ class DrcFile(DrcEntry):
                     return versionFile if bVersExists else None
                 else:
                     return self
+        elif not self.exists():
+            sMsg = "Head file is MISSING: '{}' !".format(osp.normpath(self.absPath()))
+            raise EnvironmentError(sMsg)
 
         sOrigMsg = "(from '{}')".format(sLatestOrig) if (sLatestOrig and (not bSameOrig)) else ""
 

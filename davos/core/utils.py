@@ -14,7 +14,7 @@ from pytd.util.fsutils import jsonRead, jsonWrite, isDirStat, parseDirContent
 from pytd.util.strutils import padded
 
 
-_DASH_SPLIT_REXP = re.compile(r'-([a-z][0-9]+)')
+_VERS_SPLIT_REXP = re.compile(r'-(v[0-9]+)')
 
 def getConfigModule(sProjectName):
 
@@ -28,7 +28,7 @@ def getConfigModule(sProjectName):
     return modobj
 
 def versionFromName(sFileName):
-    vers = findVersionFields(sFileName)
+    vers = _VERS_SPLIT_REXP.findall(sFileName)
     return int(vers[-1].strip('v')) if vers else None
 
 def mkVersionSuffix(v):
@@ -39,7 +39,7 @@ def mkVersionSuffix(v):
     return "".join(('-v', padded(v)))
 
 def findVersionFields(s):
-    return _DASH_SPLIT_REXP.findall(s)
+    return _VERS_SPLIT_REXP.findall(s)
 
 def promptForComment(**kwargs):
 

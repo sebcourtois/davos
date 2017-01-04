@@ -29,7 +29,7 @@ def getConfigModule(sProjectName):
 
 def versionFromName(sFileName):
     vers = findVersionFields(sFileName)
-    return int(vers[0].strip('v')) if vers else None
+    return int(vers[-1].strip('v')) if vers else None
 
 def mkVersionSuffix(v):
 

@@ -593,6 +593,8 @@ class DrcEntry(DrcMetaObject):
 
         for primeItem in primePrpty.viewItems:
             parentItem = primeItem.parent()
+            if not parentItem:
+                parentItem = model.invisibleRootItem()
             parentItem.removeRow(primeItem.row())
 
         del primePrpty.viewItems[:]

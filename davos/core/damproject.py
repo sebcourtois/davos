@@ -64,8 +64,10 @@ class DamProject(object):
 
         sProjName = sProjName.lower()
 
+        bStandalone = kwargs.pop("standalone", False)
+
         bExists = True
-        proj = cls._instancesDct.get(sProjName)
+        proj = None if bStandalone else cls._instancesDct.get(sProjName)
         if not proj:
             bExists = False
 
@@ -92,7 +94,7 @@ class DamProject(object):
 
             proj.loadLibraries()
 
-        if not bExists:
+        if (not bStandalone) and (not bExists):
             cls._instancesDct[sProjName] = proj
 
         #print id(proj), proj
@@ -124,15 +126,18 @@ class DamProject(object):
     def init(self, **kwargs):
         logMsg(log='all')
 
-        self.__userid = kwargs.pop("user", "")
-        self.__passwd = kwargs.pop("password", "")
+        sUsr = kwargs.pop("user", "")
+        sPwd = kwargs.pop("password", "")
 
         bShotgun = kwargs.pop("shotgun", True)
         bDamas = kwargs.pop("damas", True)
 
         bExists = self._instanceExists()
-        if bExists and self.isAuthenticated():
+        if bExists and self.isAuthenticated() and sUsr == self.__userid:
             return True
+
+        self.__userid = sUsr
+        self.__passwd = sPwd
 
         print "<{}> Initializing...".format(self)
 
@@ -160,8 +165,6 @@ class DamProject(object):
                 logMsg(msg , warning=True)
                 #return False
 
-        self._db = DrcDb(self)
-
         return True
 
     def loadConfigModule(self):
@@ -181,31 +184,26 @@ class DamProject(object):
         if renew or (not self._authobj):
             self._authobj = self.getAuthenticator()
 
+        #print renew, "---- '{}', '{}'".format(self.__userid, self.__passwd)
+
         userData = self._authobj.authenticate(user=self.__userid,
                                               password=self.__passwd)
 
         if not self.isAuthenticated():
             return False
 
+        self._db = DrcDb(self)
+
         self.__loggedUser = DamUser(self, userData)
-
         sUsrLogin = self.__loggedUser.loginName
-        self.loadEnviron()
-
         self._authobj.userLogin = sUsrLogin
+
+        self.loadEnviron()
+        self.loadLibraries(renew=renew)
 
         return True
 
     def getAuthenticator(self):
-
-#        sAuthFullName = self.getVar("project", "authenticator_class", "")
-#        if not sAuthFullName:
-#            return HellAuth()
-#        else:
-#            sAuthMod, sAuthClass = sAuthFullName.rsplit(".", 1)
-#            exec("from {} import {}".format(sAuthMod, sAuthClass))
-#
-#            return eval(sAuthClass)(self)
 
         if not self.__authClass:
             return HellAuth()
@@ -234,8 +232,17 @@ class DamProject(object):
 
         return self.__loggedUser
 
-    def loadLibraries(self, noError=False):
+    def clearLibraries(self):
+
+        for rcLib in self.loadedLibraries.itervalues():
+            rcLib.delModelRow()
+        self.loadedLibraries.clear()
+
+    def loadLibraries(self, noError=False, renew=False):
         logMsg(log='all')
+
+        if renew:
+            self.clearLibraries()
 
         bExists = self._instanceExists()
         if bExists and self.loadedLibraries:
@@ -1476,7 +1483,9 @@ class DamProject(object):
         cls = self.__class__
 
         try:
-            sRepr = ("{0}('{1}')".format(cls.__name__, self.name))
+            sRepr = ("{}('{}@{}')".format(cls.__name__,
+                                         self.loggedUser().loginName,
+                                         self.name))
         except AttributeError:
             sRepr = cls.__name__
 

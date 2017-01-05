@@ -152,25 +152,28 @@ class DualAuth(Authenticator):
     def loggedUser(self):
 
         dmsUsrData = self._damasAuth.loggedUser()
+        #print "damas user data", dmsUsrData
         if not dmsUsrData:
             return None
 
         sgUsrData = self._shotgunAuth.loggedUser()
+        #print "shotgun user data", sgUsrData
         if not sgUsrData:
             return None
 
         return sgUsrData
 
-    def logIn(self, sLogin, sPassword):
+    def logIn(self, sLogin, sPassword, writeCookie=True):
 
         if not self._damasAuth.logIn(sLogin, sPassword, writeCookie=False):
             return None
 
-        userData = self._shotgunAuth.logIn(sLogin, sPassword)
+        userData = self._shotgunAuth.logIn(sLogin, sPassword, createCookie=writeCookie)
         if not userData:
             return None
 
-        self._damasAuth._writeTokenData(self._damasAuth._damasdb.token)
+        if writeCookie:
+            self._damasAuth._writeTokenData(self._damasAuth._damasdb.token)
 
         return userData
 

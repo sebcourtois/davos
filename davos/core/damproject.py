@@ -65,6 +65,7 @@ class DamProject(object):
         sProjName = sProjName.lower()
 
         bStandalone = kwargs.pop("standalone", False)
+        bEmpty = kwargs.pop("empty", False)
 
         bExists = True
         proj = None if bStandalone else cls._instancesDct.get(sProjName)
@@ -87,15 +88,15 @@ class DamProject(object):
 
             proj.reset()
 
-        if not kwargs.pop("empty", False):
-
+        if not bEmpty:
             if not proj.init(**kwargs):
                 return None
 
-            proj.loadLibraries()
-
         if (not bStandalone) and (not bExists):
             cls._instancesDct[sProjName] = proj
+
+        if not bEmpty:
+            proj.loadLibraries()
 
         #print id(proj), proj
 

@@ -360,6 +360,8 @@ def logSyncQueue(proj, sSite, sWay, sumOnly=False):
                                                 sWay.upper(),
                                                 sSite)
 
+    return allNodeList
+
 def sumAllSyncQueues(proj):
 
     for sWay in ("up", "dn"):

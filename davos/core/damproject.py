@@ -11,7 +11,7 @@ from pytd.util.fsutils import pathSplitDirs, pathParse, pathRedir, pathStartsWit
 from pytd.util.strutils import findFmtFields
 from pytd.util.sysutils import hostSetEnvFunc, toStr#, getCaller
 from pytd.util.sysutils import argToTuple, importClass, updEnv, inDevMode, timer
-from pytd.util.sysutils import hostApp#, qtGuiApp
+from pytd.util.sysutils import hostApp, qtGuiApp
 from pytd.gui.dialogs import confirmDialog
 from pytd.util.qtutils import setWaitCursor
 
@@ -760,10 +760,8 @@ class DamProject(object):
     def iterSectionPaths(self, library=None):
 
         sSpaceList = LIBRARY_SPACES
-        #sLibPath = ""
         if library:
             sSpaceList = (library.space,)
-            #sLibPath = normCase(library.absPath())
 
         for sSection, _ in self._confobj.listSections():
 
@@ -774,7 +772,6 @@ class DamProject(object):
 
                 sSectionPath = self.getPath(sSpace, sSection, default="")
                 if sSectionPath:
-
                     if library:
                         if not library.contains(sSectionPath):
                             continue
@@ -1346,16 +1343,17 @@ class DamProject(object):
             msgIter = (u"'{}': '{}'".format(n, p) for n, p in sMissingPathList)
             msg = u"No such libraries:\n" + u"\n".join(msgIter)
 
-            sConfirm = confirmDialog(title='WARNING !',
-                                     message=msg + u"\n\nShould I create them ?",
-                                     button=['Yes', 'No'],
-                                     defaultButton='No',
-                                     cancelButton='No',
-                                     dismissString='No',
-                                     icon="warning")
+            if qtGuiApp():
+                sConfirm = confirmDialog(title='WARNING !',
+                                         message=msg + u"\n\nShould I create them ?",
+                                         button=['Yes', 'No'],
+                                         defaultButton='No',
+                                         cancelButton='No',
+                                         dismissString='No',
+                                         icon="warning")
 
-            if sConfirm == 'No':
-                return False
+                if sConfirm == 'No':
+                    return False
 
             for _, p in sMissingPathList:
                 os.makedirs(p)

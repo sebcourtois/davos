@@ -180,3 +180,4 @@ class DualAuth(Authenticator):
     def logOut(self):
         self._shotgunAuth.logOut()
         self._damasAuth.logOut()
+        self.authenticated = False

@@ -74,6 +74,7 @@ class DamProject(object):
 
             proj = object.__new__(cls)
             proj.name = sProjName
+            proj.standalone = bStandalone
 
             libClass = DrcLibrary
             if "maya" in hostApp():
@@ -85,7 +86,6 @@ class DamProject(object):
                     libClass = MrcLibrary
 
             proj.__libClass = libClass#kwargs.pop("libraryType", DrcLibrary)
-
             proj.reset()
 
         if not bEmpty:
@@ -111,8 +111,8 @@ class DamProject(object):
         self._authobj = None
         self._itemmodel = None
         self.__loggedUser = None
-        self.__userid = ""
-        self.__passwd = ""
+        self.__batchUsr = ""
+        self.__batchPwd = ""
         self.__authClass = None
         self.authenticated = False
         self.loadedLibraries = {}
@@ -127,18 +127,17 @@ class DamProject(object):
     def init(self, **kwargs):
         logMsg(log='all')
 
-        sUsr = kwargs.pop("user", "")
-        sPwd = kwargs.pop("password", "")
-
         bShotgun = kwargs.pop("shotgun", True)
         bDamas = kwargs.pop("damas", True)
+        bChkTemplates = kwargs.pop("checkTemplates", True)
 
         bExists = self._instanceExists()
-        if bExists and self.isAuthenticated() and sUsr == self.__userid:
-            return True
-
-        self.__userid = sUsr
-        self.__passwd = sPwd
+        if bExists:
+            if qtGuiApp():
+                if self.isAuthenticated() and (not self.__batchUsr):
+                    return True
+            elif self.isAuthenticated():
+                    return True
 
         print "<{}> Initializing...".format(self)
 
@@ -155,10 +154,11 @@ class DamProject(object):
         if bShotgun and bDamas:
             self.__authClass = DualAuth
 
-        if not self.authenticate(renew=True):
+        if not self.authenticate(renew=True, **kwargs):
+            self.clearLibraries()
             return False
 
-        if inDevMode() and kwargs.pop("checkTemplates", True):
+        if inDevMode() and bChkTemplates:
             sMissingPathList = []
             self._checkTemplatePaths(sMissingPathList)
             if sMissingPathList:
@@ -169,7 +169,6 @@ class DamProject(object):
         return True
 
     def loadConfigModule(self):
-
         try:
             self._confobj = PyConfParser(getConfigModule(self.name))
         except ImportError as e:
@@ -180,18 +179,26 @@ class DamProject(object):
     def _instanceExists(self):
         return id(self.__class__._instancesDct.get(self.name)) == id(self)
 
-    def authenticate(self, renew=False):
+    def authenticate(self, renew=False, user="", password=""):
+
+        sBatchUsr = user if user else self.__batchUsr
+        sBatchPwd = password if password else self.__batchPwd
 
         if renew or (not self._authobj):
             self._authobj = self.getAuthenticator()
 
-        #print renew, "---- '{}', '{}'".format(self.__userid, self.__passwd)
+        #print renew, "---- '{}', '{}'".format(self.__batchUsr, self.__batchPwd)
 
-        userData = self._authobj.authenticate(user=self.__userid,
-                                              password=self.__passwd)
+        if (not self.standalone) and qtGuiApp() and sBatchUsr:
+            logMsg("Batch user not allowed in GUI mode: '{}'.".format(sBatchUsr), warning=True)
+            sBatchUsr = sBatchPwd = ""
 
+        userData = self._authobj.authenticate(user=sBatchUsr, password=sBatchPwd)
         if not self.isAuthenticated():
             return False
+
+        self.__batchUsr = sBatchUsr
+        self.__batchPwd = sBatchPwd
 
         self._db = DrcDb(self)
 
@@ -281,10 +288,7 @@ class DamProject(object):
         drcLib = self.loadedLibraries.get(sFullLibName, None)
 
         if not drcLib:
-            if tokens:
-                sLibPath = self.getPath(sSpace, sLibSection, resVars=False, tokens=tokens)
-            else:
-                sLibPath = self.getPath(sSpace, sLibSection)
+            sLibPath = self.getPath(sSpace, sLibSection, tokens=tokens)
 
             drcLib = self.__libClass(sLibSection, sLibPath, sSpace, owner=owner,
                                      project=self, dbNode=dbNode, remember=remember)
@@ -345,19 +349,23 @@ class DamProject(object):
 
     def getPath(self, sSpace, sSection, pathVar="", tokens=None, default="NoEntry", **kwargs):
 
+        #print "\ngetPath", sSpace, sSection, pathVar
+
         bResVars = kwargs.get("resVars", True)
         bResEnvs = kwargs.get("resEnvs", True)
 
         sRcPath = ""
         if sSpace:
             sRcPath = self.getVar(sSection, sSpace + "_path", default=default,
-                                  resVars=bResVars)
+                                  resVars=bResVars, tokens=tokens)
             if not sRcPath:
                 return sRcPath
 
         if pathVar:
             try:
-                sRcPath = pathJoin(sRcPath, self.getVar(sSection, pathVar))
+                sRcPath = pathJoin(sRcPath, self.getVar(sSection, pathVar,
+                                                        resVars=bResVars,
+                                                        tokens=tokens))
             except AttributeError:
                 if default != "NoEntry":
                     return default
@@ -371,6 +379,8 @@ class DamProject(object):
             # resolve vars from config
             sFieldSet = set(findFmtFields(sRcPath))
             if sFieldSet:
+
+                #print "resolve vars from config", sFieldSet
 
                 confTokens = self.getVar(sSection, pathVar + "_tokens", default={})
                 sConfFieldSet = set(confTokens.iterkeys())
@@ -493,6 +503,7 @@ class DamProject(object):
         bWarn = kwargs.pop("warn", True)
         bFile = kwargs.pop("isFile", False)
         bWeak = kwargs.pop("weak", False)
+        #bAnyUser = kwargs.pop("anyUser", True)
 
         if library:
             drcLib = library
@@ -500,7 +511,7 @@ class DamProject(object):
             drcLib = self.libraryFromPath(sEntryPath, space=space)
             if not drcLib:
                 sLibType = space.upper() if space else "KNOWN"
-                sMsg = "Path NOT from {} library: '{}'".format(sLibType, sEntryPath)
+                sMsg = "Path NOT from a {} library: '{}'".format(sLibType, sEntryPath)
 
                 if fail:
                     raise ValueError(sMsg)
@@ -552,7 +563,7 @@ class DamProject(object):
 
         return None
 
-    def libraryFromPath(self, sAbsPath, space="", anyUser=False):
+    def libraryFromPath(self, sAbsPath, space="", anyUser=True):
 
         sAbsPath = pathNorm(sAbsPath)
 
@@ -570,14 +581,16 @@ class DamProject(object):
 
             for sSpace, sLibSection in self._iterLibrariesSpaceAndSection(space="private"):
 
-                sRawLibPath = self.getPath(sSpace, sLibSection, resVars=False)
-
+                sRawLibPath = self.getPath(sSpace, sLibSection, resVars=True,
+                                           tokens={"user_name":"{user_name}"})
+                #print sRawLibPath
                 parseRes = pathParse(sRawLibPath, sAbsPath)
-
                 if parseRes and parseRes.named:
                     sOwner = parseRes.named["user_name"]
-                    return self.getLibrary(sSpace, sLibSection, owner=sOwner, tokens=parseRes.named,
+                    #print sSpace, sLibSection, parseRes.named
+                    rcLib = self.getLibrary(sSpace, sLibSection, owner=sOwner, tokens=parseRes.named,
                                            dbNode=False, weak=True, remember=True)
+                    return rcLib
         return None
 
     def entityFromPath(self, sRcPath, fail=False, library=None):
@@ -759,9 +772,12 @@ class DamProject(object):
 
     def iterSectionPaths(self, library=None):
 
+        pathTokens = None
         sSpaceList = LIBRARY_SPACES
         if library:
             sSpaceList = (library.space,)
+            if (library.space == "private") and library.owner:
+                pathTokens = {"user_name":library.owner}
 
         for sSection, _ in self._confobj.listSections():
 
@@ -770,7 +786,7 @@ class DamProject(object):
 
             for sSpace in sSpaceList:
 
-                sSectionPath = self.getPath(sSpace, sSection, default="")
+                sSectionPath = self.getPath(sSpace, sSection, default="", tokens=pathTokens)
                 if sSectionPath:
                     if library:
                         if not library.contains(sSectionPath):

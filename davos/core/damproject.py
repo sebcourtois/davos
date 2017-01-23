@@ -310,7 +310,7 @@ class DamProject(object):
         m = sys.modules["__main__"]
         m.DAVOS_CURRENT_PROJECT = self
 
-    def loadEnviron(self, force=False):
+    def loadEnviron(self, force=False, record=None):
 
         sMsg = "\nLoading '{}' environment:".format(self.name)
 
@@ -322,13 +322,13 @@ class DamProject(object):
 
         if self.__loggedUser:
             sUsrLogin = self.__loggedUser.loginName
-            updEnv("DAVOS_USER", sUsrLogin, conflict="replace", usingFunc=envFunc)
+            updEnv("DAVOS_USER", sUsrLogin, conflict="replace", usingFunc=envFunc, record=record)
             if inDevMode() and sUsrLogin == "sebastienc":
                 updEnv("ZOMB_TOOL_PATH", r"\\ZOMBIWALK\Z2K_RnD\tool_testing",
-                       conflict="replace")
-                updEnv("IN_SEB_MODE", "1", conflict="replace")
+                       conflict="replace", record=record)
+                updEnv("IN_SEB_MODE", "1", conflict="replace", record=record)
             else:
-                updEnv("IN_SEB_MODE", "", conflict="replace")
+                updEnv("IN_SEB_MODE", "", conflict="replace", record=record)
 
         sConflict = "replace" if force else "keep"
         for sSpace, sLibSection in self._iterLibrariesSpaceAndSection():
@@ -337,7 +337,7 @@ class DamProject(object):
 
             for sVar in sEnvVars:
                 updEnv(sVar, self.getPath(sSpace, sLibSection, resEnvs=False),
-                       conflict=sConflict, usingFunc=envFunc)
+                       conflict=sConflict, usingFunc=envFunc, record=record)
 
         self.loadConfigModule()
 

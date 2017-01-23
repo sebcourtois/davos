@@ -31,7 +31,6 @@ from pytd.gui.itemviews.utils import showPathInExplorer
 from pytd.util.external.send2trash import send2trash
 from pytd.util.utiltypes import OrderedTree
 
-
 from davos.core.drcproperties import DrcMetaObject
 from davos.core.drcproperties import DrcEntryProperties, DrcFileProperties
 
@@ -1846,17 +1845,20 @@ Current file {cmp} than latest version !
                         sFixMsg = "Do a 'Save And Capture' and retry publishing."
                     sErrMsg += "\n - " + (' : '.join((outcomeFile.name, sFixMsg)))
 
-                sMsg = sErrMsg + "\n\nContinue publishing without these outcome files ?"
-                sResult = confirmDialog(title='WARNING !',
-                                        message=sMsg,
-                                        button=["Continue", "Abort"],
-                                        defaultButton="Continue",
-                                        cancelButton="Abort",
-                                        dismissString="Abort",
-                                        icon="warning")
-                if sResult == "Abort":
-                    logMsg("Aborted !", warning=True)
-                    raise AssertionError(sErrMsg.replace("\n\n", "\n"))
+                if qtGuiApp():
+                    sMsg = sErrMsg + "\n\nContinue publishing without these outcome files ?"
+                    sResult = confirmDialog(title='WARNING !',
+                                            message=sMsg,
+                                            button=["Continue", "Abort"],
+                                            defaultButton="Continue",
+                                            cancelButton="Abort",
+                                            dismissString="Abort",
+                                            icon="warning")
+                    if sResult == "Abort":
+                        logMsg("Aborted !", warning=True)
+                        raise AssertionError(sErrMsg.replace("\n\n", "\n"))
+                else:
+                    logMsg(sErrMsg, warning=True)
 
             if not bPublishAsserted:
                 obsoleteItems = []
@@ -1876,16 +1878,19 @@ Current file {cmp} than latest version !
                             sFixMsg = "Do a 'Save And Capture' and retry publishing."
                         sErrMsg += "\n - " + (' : '.join((outcomeFile.name, sFixMsg)))
 
-                    sResult = confirmDialog(title='WARNING !',
-                                            message=sErrMsg,
-                                            button=["Continue", "Abort"],
-                                            defaultButton="Continue",
-                                            cancelButton="Abort",
-                                            dismissString="Abort",
-                                            icon="warning")
-                    if sResult == "Abort":
-                        logMsg("Aborted !", warning=True)
-                        raise AssertionError(sErrMsg.replace("\n\n", "\n"))
+                    if qtGuiApp():
+                        sResult = confirmDialog(title='WARNING !',
+                                                message=sErrMsg,
+                                                button=["Continue", "Abort"],
+                                                defaultButton="Continue",
+                                                cancelButton="Abort",
+                                                dismissString="Abort",
+                                                icon="warning")
+                        if sResult == "Abort":
+                            logMsg("Aborted !", warning=True)
+                            raise AssertionError(sErrMsg.replace("\n\n", "\n"))
+                    else:
+                        logMsg(sErrMsg, warning=True)
 
             outcomePairs = tuple((f.getPublicFile(fail=True), f) for _, f in privOutcomeList)
             for pubOutcome, privOutcome in outcomePairs:

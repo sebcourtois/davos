@@ -2216,7 +2216,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         sgVersionData["sg_task"] = sgTask
 
-        if "sg_status_list" not in sgVersionData:
+        sInStatus = sgVersionData.get("sg_status_list")
+        if not sInStatus:
             self._setNewSgVersionStatus(sgVersionData)
 
         if versionFile:

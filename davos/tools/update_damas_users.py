@@ -29,7 +29,10 @@ def launch(dryRun=True):
 
         sSgLogin = sgOpe["sg_login"]
         sSgPwd = sgOpe["sg_password"]
-        sCompany = sgOpe["sg_company"]["name"]
+        company = sgOpe["sg_company"]
+        if company:
+            company = company["name"]
+            
         bExists = (sSgLogin in dbUserDict)
 
         #print sSgLogin, fromUtf8(sCompany), bExists, sSgPwd
@@ -37,7 +40,13 @@ def launch(dryRun=True):
             if not bExists:
                 logMsg("Cannot create '{}': No password defined.".format(sSgLogin))
             continue
-        elif len(sSgPwd) == 32:
+
+        if not company:
+            if not bExists:
+                logMsg("Cannot create '{}': No company defined.".format(sSgLogin))
+            continue
+
+        if len(sSgPwd) == 32:
             if not bExists:
                 logMsg("Cannot create '{}': password already encrypted.".format(sSgLogin))
                 continue
@@ -48,8 +57,8 @@ def launch(dryRun=True):
             sMd5Pwd = h.hexdigest()
 
         userData = {"username":sSgLogin,
-                    "password": sMd5Pwd,
-                    "company":fromUtf8(sCompany),
+                    "password":sMd5Pwd,
+                    "company":fromUtf8(company),
                     }
 
         #print userData
@@ -57,10 +66,12 @@ def launch(dryRun=True):
             userNode = dbUserDict[sSgLogin]
             updData = dict((k, v) for k, v in userData.iteritems()
                                     if v != userNode.getField(k))
+#            for k, v in userData.iteritems():
+#                v2 = userNode.getField(k)
+#                print k, type(v), v, type(v2), v2, v2 == v
 
             if updData:
-                print "\n", "update user:", sSgLogin
-                pprint(updData)
+                print "\n", "update user:", sSgLogin, updData
                 if not dryRun:
                     userNode.setData(updData)
         else:

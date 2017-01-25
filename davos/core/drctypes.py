@@ -331,9 +331,14 @@ class DrcEntry(DrcMetaObject):
         return damEntity
 
     def getParam(self, sParam, default="NoEntry"):
+        try:
+            sSection, sRcName = self.sectionAndNameFromConfig(fail=True)
+        except EnvironmentError as e:
+            if default == "NoEntry":
+                raise
+            if inDevMode():
+                logMsg(toStr(e), warning=True)
 
-        sSection, sRcName = self.sectionAndNameFromConfig(fail=(default == "NoEntry"))
-        if not (sSection and sRcName):
             return default
 
         return self.library.project.getRcParam(sSection, sRcName, sParam, default=default)
@@ -349,9 +354,8 @@ class DrcEntry(DrcMetaObject):
 
         if not (sSection and sRcName):
             if fail:
-                raise KeyError("{} is not a configured resource: '{}'"
-                               .format(self, self.absPath()))
-
+                raise EnvironmentError("No configured resource found for '{}'."
+                                       .format(self.absPath()))
         return sSection, sRcName
 
     def contextFromPath(self):

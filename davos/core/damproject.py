@@ -3,6 +3,7 @@ import os
 import os.path as osp
 import sys
 from fnmatch import fnmatch
+from pprint import pprint
 
 from pytd.util.pyconfparser import PyConfParser
 from pytd.util.logutils import logMsg
@@ -363,9 +364,7 @@ class DamProject(object):
 
         if pathVar:
             try:
-                sRcPath = pathJoin(sRcPath, self.getVar(sSection, pathVar,
-                                                        resVars=bResVars,
-                                                        tokens=tokens))
+                sRcPath = pathJoin(sRcPath, self.getVar(sSection, pathVar, resVars=bResVars))
             except AttributeError:
                 if default != "NoEntry":
                     return default
@@ -723,6 +722,7 @@ class DamProject(object):
                 sCurPubPath = osp.dirname(sCurPubPath)
                 numCurPubDirs = len(pathSplitDirs(sCurPubPath))
 
+            #print "\n", sRcPath, sCurPubPath, parseRes, sRcName
             if not parseRes:
                 logMsg("no parsing results for '{}'".format(sCurPubPath), log="debug")
                 return ctxData
@@ -752,7 +752,7 @@ class DamProject(object):
             damEntity = self._entityFromContext(ctxData, fail=False)
 
         ctxData["dam_entity"] = damEntity
-
+        #pprint(ctxData)
         return ctxData
 
     def sectionFromPath(self, sEntryPath, library=None):
@@ -1498,9 +1498,12 @@ class DamProject(object):
         cls = self.__class__
 
         try:
-            sRepr = ("{}('{}@{}')".format(cls.__name__,
-                                         self.loggedUser().loginName,
-                                         self.name))
+            sUsr = ""
+            if self.__loggedUser:
+                sUsr = self.__loggedUser.loginName
+                if sUsr:
+                    sUsr += "@"
+            sRepr = ("{}('{}{}')".format(cls.__name__, sUsr, self.name))
         except AttributeError:
             sRepr = cls.__name__
 

@@ -126,8 +126,14 @@ class DamEntity(object):
         return drcEntry
 
     def getPath(self, sSpace, pathVar="entity_dir", **kwargs):
-        return self.project.getPath(sSpace, self.confSection, pathVar,
-                                    tokens=vars(self), **kwargs)
+
+        moreTokens = kwargs.pop("tokens", None)
+        tokens = vars(self)
+        if moreTokens:
+            tokens = tokens.copy()
+            tokens.update((k, v) for k, v in moreTokens.iteritems() if k not in tokens)
+
+        return self.project.getPath(sSpace, self.confSection, pathVar, tokens=tokens, **kwargs)
 
     def getTemplatePath(self, pathVar="entity_dir", **kwargs):
         return self.project.getTemplatePath(self.confSection, pathVar=pathVar, **kwargs)

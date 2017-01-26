@@ -355,16 +355,18 @@ class DamProject(object):
         bResVars = kwargs.get("resVars", True)
         bResEnvs = kwargs.get("resEnvs", True)
 
+        getVar = self._confobj.getVar
+
         sRcPath = ""
         if sSpace:
-            sRcPath = self.getVar(sSection, sSpace + "_path", default=default,
-                                  resVars=bResVars, tokens=tokens)
+            sRcPath = getVar(sSection, sSpace + "_path", default=default,
+                             resVars=bResVars, tokens=tokens)
             if not sRcPath:
                 return sRcPath
 
         if pathVar:
             try:
-                sRcPath = pathJoin(sRcPath, self.getVar(sSection, pathVar, resVars=bResVars))
+                sRcPath = pathJoin(sRcPath, getVar(sSection, pathVar, resVars=bResVars, tokens=tokens))
             except AttributeError:
                 if default != "NoEntry":
                     return default
@@ -381,7 +383,7 @@ class DamProject(object):
 
                 #print "resolve vars from config", sFieldSet
 
-                confTokens = self.getVar(sSection, pathVar + "_tokens", default={})
+                confTokens = getVar(sSection, pathVar + "_tokens", default={})
                 sConfFieldSet = set(confTokens.iterkeys())
 
                 for sField in sFieldSet:
@@ -389,7 +391,7 @@ class DamProject(object):
                     if sField in confTokens:
                         continue
 
-                    value = self.getVar(sSection, sField, "")
+                    value = getVar(sSection, sField, "")
                     if value:
                         sConfFieldSet.add(sField)
                     else:
@@ -710,7 +712,7 @@ class DamProject(object):
                         continue
 
                     parseRes = pathParse(sRcPath, sCurPubPath)
-                    #print "\n", sRcPath, sCurPubPath, parseRes, sRcName
+                    #logMsg("\n", sRcPath, sCurPubPath, parseRes, sRcName, log="debug")
                     if parseRes and parseRes.named:
 
                         sFoundRcName = sRcName

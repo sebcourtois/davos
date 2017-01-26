@@ -814,7 +814,7 @@ class DamProject(object):
     def publishEditedVersion(self, sSrcFilePath, **kwargs):
 
         bReturnDict = kwargs.pop("returnDict", False)
-        bUploadApart = kwargs.pop("uploadApart", True)
+        bSgUploadApart = kwargs.pop("sgUploadApart", kwargs.pop("uploadApart", True))
 
         res = self.assertEditedVersion(sSrcFilePath)
         mainPubFile = res["public_file"]
@@ -871,7 +871,7 @@ class DamProject(object):
                 self.updateSgEntity(sgVersion, sg_path_to_movie=pathToMovieFile.envPath())
 
             if uploadMovieFile:
-                self.uploadSgVersion(sgVersion, uploadMovieFile.absPath(), apart=bUploadApart)
+                self.uploadSgVersion(sgVersion, uploadMovieFile.absPath(), apart=bSgUploadApart)
 
         if not bReturnDict:
             return mainPrivFile, privOutcomeDct

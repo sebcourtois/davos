@@ -1927,6 +1927,7 @@ Current file {cmp} than latest version !
         bAssertions = kwargs.pop("assertions", True)
         bSkipIfSame = kwargs.pop("skipIfSame", True)
         iSrcSize = kwargs.pop("sourceSize", None)
+        bSgUploadApart = kwargs.pop("sgUploadApart", kwargs.pop("uploadApart", True))
 
         sgVersion = None
         newVersFile = None
@@ -1949,7 +1950,7 @@ Current file {cmp} than latest version !
             iNextVers = prePublishInfos["version"]
             sgVersionData = prePublishInfos["sg_version_data"]
             sgTask = sgVersionData["sg_task"]
-            sUploadPath = sgVersionData.pop("sg_uploaded_movie", "")
+            sSgUploadPath = sgVersionData.pop("sg_uploaded_movie", "")
 
             curVersFile = self.getVersionFile(self.currentVersion, weak=False)
 
@@ -2089,9 +2090,9 @@ Continue publishing WITHOUT Shotgun Version ??"
         self.refresh(dbNode=False)
 
         if sgVersion:
-            if sUploadPath:
+            if sSgUploadPath:
                 try:
-                    proj.uploadSgVersion(sgVersion, sUploadPath, apart=True)
+                    proj.uploadSgVersion(sgVersion, sSgUploadPath, apart=bSgUploadApart)
                 except Exception as e:
                     logMsg(toStr(e), warning=True)
 

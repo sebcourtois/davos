@@ -1927,6 +1927,7 @@ Current file {cmp} than latest version !
         bAssertions = kwargs.pop("assertions", True)
         bSkipIfSame = kwargs.pop("skipIfSame", True)
         iSrcSize = kwargs.pop("sourceSize", None)
+        bSgUpload = kwargs.pop("sgUpload", True)
         bSgUploadApart = kwargs.pop("sgUploadApart", kwargs.pop("uploadApart", True))
 
         sgVersion = None
@@ -2090,7 +2091,7 @@ Continue publishing WITHOUT Shotgun Version ??"
         self.refresh(dbNode=False)
 
         if sgVersion:
-            if sSgUploadPath:
+            if bSgUpload and sSgUploadPath:
                 try:
                     proj.uploadSgVersion(sgVersion, sSgUploadPath, apart=bSgUploadApart)
                 except Exception as e:

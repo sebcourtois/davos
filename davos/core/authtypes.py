@@ -178,6 +178,8 @@ class DualAuth(Authenticator):
         return userData
 
     def logOut(self):
-        self._shotgunAuth.logOut()
-        self._damasAuth.logOut()
-        self.authenticated = False
+        try:
+            self._shotgunAuth.logOut()
+        finally:
+            self._damasAuth.logOut()
+            self.authenticated = False

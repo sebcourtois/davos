@@ -20,7 +20,7 @@ class DamUser(object):
 
         self.loginName = userData["login"]
         self.name = userData.get("name", self.loginName)
-
+        self.infos = userData.copy()
 
 class DamEntity(object):
 

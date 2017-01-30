@@ -63,7 +63,7 @@ class BrowserContextMenu(BaseContextMenu):
 
         { "label":"Off"                 , "menu": "Set Lock", "fnc":self.setFilesLocked, "args":[False]},
         { "label":"On"                  , "menu": "Set Lock", "fnc":self.setFilesLocked, "args":[True] },
-        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock, "dev":True    },
+        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock, "dev":False    },
         { "label":"separator"           , "menu": "Main"},
 
         { "label":"Shotgun Page"        , "menu": "Go To"   , "fnc":self.showShotgunPage                },
@@ -162,26 +162,43 @@ class BrowserContextMenu(BaseContextMenu):
 
     def setFilesLocked(self, bLock, *itemList):
 
-        drcFiles = (item._metaobj for item in itemList)
+        rcFileList = (item._metaobj for item in itemList)
 
         sAction = "Lock" if bLock else "Unlock"
 
-        for drcFile in drcFiles:
-            drcFile.refresh()
-            if drcFile.setLocked(bLock):
-                logMsg('{0} {1}.'.format(sAction + "ed", drcFile))
+        for rcFile in rcFileList:
+            rcFile.refresh()
+            if rcFile.setLocked(bLock):
+                logMsg('{} {}.'.format(sAction + "ed", rcFile))
 
         return True
 
     setFilesLocked.act_on_types = ("?rcFile", "?rcPack")
 
     def breakFilesLock(self, *itemList):
-        drcFiles = tuple(item._metaobj for item in itemList)
 
-        for drcFile in drcFiles:
-            drcFile.refresh()
-            if drcFile.setLocked(False, force=True):
-                logMsg('{0} {1}.'.format("Lock broken:", drcFile))
+        proj = self.model()._metamodel
+
+        curUser = proj.loggedUser().infos
+        sSgUser = curUser["sg_user"]["name"].lower()
+        sSgRank = sSgUser.split(" ")[-1]
+        bCanDoIt = (sSgUser == "development team") or (sSgRank in ("lead", "prod"))
+        if not bCanDoIt:
+            confirmDialog(title='WARNING !',
+                           message="You are not allowed to break other user's lock.",
+                           button=['OK'],
+                           defaultButton='OK',
+                           cancelButton='OK',
+                           dismissString='OK',
+                           icon="warning")
+            return
+
+        rcFileList = tuple(item._metaobj for item in itemList)
+
+        for rcFile in rcFileList:
+            rcFile.refresh()
+            if rcFile.setLocked(False, force=True):
+                logMsg('{} {}.'.format("Lock broken:", rcFile))
 
     breakFilesLock.act_on_types = ("?rcFile", "?rcPack")
 

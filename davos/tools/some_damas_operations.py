@@ -9,6 +9,8 @@ from pytd.util.sysutils import inDevMode, timer, toStr, argToTuple
 from pytd.util.logutils import logMsg
 from pytd.gui.itemviews.utils import toDisplayText
 from pytd.util.systypes import MemSize
+from pytd.gui.dialogs import confirmDialog
+from pprint import pprint
 
 
 try:
@@ -20,7 +22,7 @@ from davos.core.damproject import DamProject
 from davos.core.damtypes import DamAsset, DamShot
 
 if __name__ in ("__main__", "__builtin__"):
-    proj = DamProject("zombillenium", shotgun=False, checkTemplates=False)
+    proj = DamProject("zombillenium", checkTemplates=False)
 
 def deleteJunkDirDbNodes(proj, dryRun=True):
 
@@ -369,3 +371,56 @@ def sumAllSyncQueues(proj):
             if sSite == "online":
                 continue
             logSyncQueue(proj, sSite, sWay, sumOnly=True)
+
+def breakForgottenLocks(proj, dryRun=True):
+
+    sg = proj._shotgundb.sg
+    sgOpeList = sg.find("CustomNonProjectEntity01", [],
+                        fields=["sg_login", "sg_password", "sg_company"])
+
+    dbUserDict = proj._db.findNodes("username:/.+/", asDict=True, keyField="username")
+    #pprint(dbUserDict)
+
+    sGoneUserList = []
+    for sgOpe in sgOpeList:
+
+        sSgLogin = sgOpe["sg_login"]
+        company = sgOpe["sg_company"]
+        if company:
+            company = company["name"]
+
+        bExists = (sSgLogin in dbUserDict)
+        #print sSgLogin, fromUtf8(sCompany), bExists, sSgPwd
+        if bExists and (not company):
+            sGoneUserList.append(sSgLogin)
+
+    if not sGoneUserList:
+        return
+
+    toUnlockList = proj._db.findNodes({"lock":{"$in":sGoneUserList}})
+    toUnlockDct = {}
+    for dbnode in toUnlockList:
+        toUnlockDct.setdefault(dbnode.lock, []).append(dbnode)
+
+    if not toUnlockDct:
+        print "No forgotten lock found."
+        return
+
+    sSep = "\n  - "
+    print " FORGOTTEN LOCKS ".center(120, "-")
+    for sUsr, nodeList in toUnlockDct.iteritems():
+        sMsg = sUsr + ":" + sSep + sSep.join(n.file for n in nodeList)
+        print sMsg
+
+    sChoiceList = sorted(toUnlockDct.iterkeys()) + ["ALL", "Cancel"]
+    sUsr = confirmDialog(message="WHICH ONE ?", button=sChoiceList)
+
+    if sUsr == "Cancel":
+        return
+
+    data = {"lock":None}
+    if sUsr == "ALL":
+        for nodeList in toUnlockDct.itervalues():
+            proj._db.updateNodes(nodeList, data)
+    else:
+        proj._db.updateNodes(toUnlockDct[sUsr], data)

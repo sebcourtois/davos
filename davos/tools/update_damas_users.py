@@ -19,13 +19,14 @@ print sProject.center(80, "-")
 def launch(dryRun=True):
 
     sg = proj._shotgundb.sg
-    sgOperatorList = sg.find("CustomNonProjectEntity01", [],
-                             fields=["sg_login", "sg_password", "sg_company"])
+    sgOpeList = sg.find("CustomNonProjectEntity01", [],
+                        fields=["sg_login", "sg_password", "sg_company"])
 
-    dbUserDict = proj._db.findNodes("username:/.*/", asDict=True, keyField="username")
+    dbUserDict = proj._db.findNodes("username:/.+/", asDict=True, keyField="username")
     #pprint(dbUserDict)
 
-    for sgOpe in sgOperatorList:
+    sUserGoneList = []
+    for sgOpe in sgOpeList:
 
         sSgLogin = sgOpe["sg_login"]
         sSgPwd = sgOpe["sg_password"]
@@ -36,14 +37,18 @@ def launch(dryRun=True):
         bExists = (sSgLogin in dbUserDict)
 
         #print sSgLogin, fromUtf8(sCompany), bExists, sSgPwd
-        if not sSgPwd:
-            if not bExists:
-                logMsg("Cannot create '{}': No password defined.".format(sSgLogin))
-            continue
 
         if not company:
             if not bExists:
                 logMsg("Cannot create '{}': No company defined.".format(sSgLogin))
+            else:
+                sUserGoneList.append(sSgLogin)
+                logMsg("User has left: '{}'".format(sSgLogin))
+            continue
+
+        if not sSgPwd:
+            if not bExists:
+                logMsg("Cannot create '{}': No password defined.".format(sSgLogin))
             continue
 
         if len(sSgPwd) == 32:
@@ -84,8 +89,3 @@ def launch(dryRun=True):
 
         if (not dryRun) and (sSgPwd != sMd5Pwd):
             proj.updateSgEntity(sgOpe, sg_password=sMd5Pwd)
-
-#print proj._db.findNodes("username:sebastienc")
-#print proj._damasdb.signIn("devzombi", "Zomb1llen1um")
-
-

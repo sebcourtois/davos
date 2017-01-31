@@ -63,7 +63,7 @@ class BrowserContextMenu(BaseContextMenu):
 
         { "label":"Off"                 , "menu": "Set Lock", "fnc":self.setFilesLocked, "args":[False]},
         { "label":"On"                  , "menu": "Set Lock", "fnc":self.setFilesLocked, "args":[True] },
-        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock, "dev":False    },
+        { "label":"Break"               , "menu": "Set Lock", "fnc":self.breakFilesLock, "dev":True    },
         { "label":"separator"           , "menu": "Main"},
 
         { "label":"Shotgun Page"        , "menu": "Go To"   , "fnc":self.showShotgunPage                },
@@ -76,9 +76,10 @@ class BrowserContextMenu(BaseContextMenu):
         { "label":"Add New Entity Folder...", "menu": "Shotgun", "fnc":self.createDirsAndFiles, "kwargs":{"update":False}},
         { "label":"Update Entity Folders..." , "menu": "Shotgun", "fnc":self.createDirsAndFiles , "kwargs":{"update":True}},
 
-        { "label":"Make Private Folder" , "menu": "Advanced", "fnc":self.createPrivateDirs  , "dev":False},
-        { "label":"Update To Latest Version", "menu": "Advanced", "fnc":self.updateToLatest  , "dev":False},
-        { "label":"separator"           , "menu": "Advanced"},
+        { "label":"Make Private Folder"     , "menu": "Advanced", "fnc":self.createPrivateDirs  , "dev":False  },
+        { "label":"Update To Latest Version", "menu": "Advanced", "fnc":self.updateToLatest     , "dev":False  },
+        { "label":"Break Lock"              , "menu": "Advanced", "fnc":self.breakFilesLock     , "dev":False  },
+        { "label":"separator"           , "menu": "Advanced"    },
         { "label":"Remove Selected"     , "menu": "Advanced", "fnc":self.removeItems        , "dev":True},
         { "label":"Make Shotgun Version", "menu": "Advanced", "fnc":self.publishSgVersions  , "dev":True},
 
@@ -185,15 +186,28 @@ class BrowserContextMenu(BaseContextMenu):
         bCanDoIt = (sSgUser == "development team") or (sSgRank in ("lead", "prod"))
         if not bCanDoIt:
             confirmDialog(title='WARNING !',
-                           message="You are not allowed to break other user's lock.",
-                           button=['OK'],
-                           defaultButton='OK',
-                           cancelButton='OK',
-                           dismissString='OK',
-                           icon="warning")
+                          message="You are not allowed to break other user's lock.",
+                          button=['OK'],
+                          defaultButton='OK',
+                          cancelButton='OK',
+                          dismissString='OK',
+                          icon="warning")
             return
 
         rcFileList = tuple(item._metaobj for item in itemList)
+        if not rcFileList:
+            return
+
+        sConfirm = confirmDialog(title='DO YOU WANT TO...',
+                                 message="...BREAK LOCK on selected files ?",
+                                 button=['OK', 'Cancel'],
+                                 defaultButton='Cancel',
+                                 cancelButton='Cancel',
+                                 dismissString='Cancel',
+                                 icon="question")
+        if sConfirm == 'Cancel':
+            logMsg("Cancelled !", warning=True)
+            return
 
         for rcFile in rcFileList:
             rcFile.refresh()

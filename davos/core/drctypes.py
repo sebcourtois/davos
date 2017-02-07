@@ -1602,12 +1602,12 @@ Current file {cmp} than latest version !
 
                     sMsg = _COPY_PRIV_SPACE_MSG.format(sState, sPrivFileName,
                                                        privFileTime.strftime("%Y-%m-%d %H:%M"),
-                                                       pubFileTime.strftime("%Y-%m-%d %H:%M"),
-                                                       )
-                    sConfirm = confirmDialog(title='WARNING !'
-                                            , message=sMsg.strip('\n')
-                                            , button=['Keep', 'Overwrite', 'Cancel']
-                                            , icon="warning")
+                                                       pubFileTime.strftime("%Y-%m-%d %H:%M"))
+
+                    sConfirm = confirmDialog(title='WARNING !',
+                                             message=sMsg.strip('\n'),
+                                             button=['Keep', 'Overwrite', 'Cancel'],
+                                             icon="warning")
 
                     if sConfirm == 'Cancel':
                         logMsg("Cancelled !", warning=True)

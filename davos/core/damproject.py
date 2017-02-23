@@ -1271,20 +1271,31 @@ class DamProject(object):
 
         if not includeOmitted:
             filters += [["sg_status_list", "is_not", "omt"],
-                        ["sg_sequence.Sequence.sg_status_list", "is_not", "omt"]
+                        ["sg_sequence.Sequence.sg_status_list", "is_not", "omt"],
                         ]
 
         if moreFilters:
             filters.extend(moreFilters)
 
         fields = ["code", "sg_sequence", "sg_status_list",
-                  "sg_cut_in", "sg_cut_out", "sg_cut_duration"]
+                  "sg_cut_in", "sg_cut_out", "sg_cut_duration",
+                  "sg_sequence.Sequence.sg_status_list"]
         if moreFields:
             fields.extend(moreFields)
 
         allSgShotList = sg.find("Shot", filters, fields,
                                [{'field_name':'sg_sequence', 'direction':'asc'},
                                 {'field_name':'code', 'direction':'asc'}])
+        if not allSgShotList:
+            return allSgShotList
+
+        if includeOmitted:
+            for i, sgShot in enumerate(allSgShotList):
+                sSeqStatus = sgShot["sg_sequence.Sequence.sg_status_list"]
+                if (sSeqStatus != "omt") and (sgShot["sg_status_list"] == "omt"):
+                    allSgShotList[i] = None
+
+            allSgShotList = list(d for d in allSgShotList if d)
 
         return allSgShotList
 

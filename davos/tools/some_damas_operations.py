@@ -367,7 +367,9 @@ def logSyncQueue(proj, sSite, sWay, sumOnly=False):
 def sumAllSyncQueues(proj):
 
     for sWay in ("up", "dn"):
-        for sSite in proj.listAllSites():
+        sSiteList = proj.listAllSites()
+        sSiteList.remove("pipangai")
+        for sSite in sSiteList:
             if sSite == "online":
                 continue
             logSyncQueue(proj, sSite, sWay, sumOnly=True)

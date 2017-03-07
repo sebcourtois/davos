@@ -1157,25 +1157,25 @@ class DamProject(object):
         dbNodeList = len(rcEntryList) * [None]
 
         entryDct = {}
-        for i, drcEntry in enumerate(rcEntryList):
-            entryDct.setdefault(drcEntry.dbPath(), []).append((i, drcEntry))
+        for i, rcEntry in enumerate(rcEntryList):
+            entryDct.setdefault(rcEntry.dbPath(), []).append((i, rcEntry))
 
 #        sQueryList = list("REGEX_^{}".format(p) for p in entryDct.iterkeys())
 #        for s in sQueryList:
 #            print s
 
-        sQueryList = entryDct.keys()
+        sDbPathList = entryDct.keys()
 
-        mgQuery = {"file": {"$in":sQueryList}}
+        mgQuery = {"file": {"$in":sDbPathList}}
         ids = self._damasdb.search_mongo(mgQuery, None, None, None)
         if not ids:
             return dbNodeList
 
         for dbNode in self._db.nodeForIds(ids):
             for i, each in enumerate(entryDct.get(dbNode.file, [])):
-                inIdx, drcEntry = each
+                inIdx, rcEntry = each
                 if load and i == 0:
-                    drcEntry._cacheDbNode(dbNode)
+                    rcEntry._cacheDbNode(dbNode)
                 dbNodeList[inIdx] = dbNode
 
         return dbNodeList

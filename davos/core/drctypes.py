@@ -1584,7 +1584,7 @@ Current file {cmp} than latest version !
         bCopied = False
         bSameFiles = False
 
-        def toDrcFile(p):
+        def toRcFile(p):
             return privLib._weakFile(p) if bDryRun else privLib.getEntry(p)
 
         if osp.exists(sPrivFilePath):
@@ -1620,7 +1620,7 @@ Current file {cmp} than latest version !
             if existing == 'abort':
                 return None, bCopied
             elif existing == 'keep':
-                return toDrcFile(sPrivFilePath), bCopied
+                return toRcFile(sPrivFilePath), bCopied
             elif existing == 'choose':
                 if hostApp() and qtGuiApp():
                     privFile = self.choosePrivateFileToEdit()
@@ -1640,7 +1640,7 @@ Current file {cmp} than latest version !
             # logMsg('\nCoping "{0}" \n\t to: "{1}"'.format(sSrcFilePath, sPrivFilePath))
             _, bCopied = copyFile(sSrcFilePath, sPrivFilePath, dry_run=bDryRun)
 
-        return toDrcFile(sPrivFilePath), bCopied
+        return toRcFile(sPrivFilePath), bCopied
 
     def choosePrivateFileToEdit(self):
 
@@ -2309,8 +2309,8 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 #                                 .format(sStatusCode, sValidStatusList))
         return sgVersionData
 
-    def _createVersion(self, sNewVersPath, v, sComment,
-                          saveChecksum=False, checksum="", sourceSize=None):
+    def _createVersion(self, sNewVersPath, v, sComment, saveChecksum=False,
+                       checksum="", sourceSize=None):
 
         versionFile = self.getVersionFile(v, weak=True, dbNode=True, refresh=True)
         dbnode = versionFile._dbnode
@@ -2355,7 +2355,13 @@ Continue publishing WITHOUT Shotgun Version ??".format(toStr(e))
 
         versionFile._setPrpty("syncPriority", self.syncPriority, write=False)
 
-        if self.syncAtNight or (iSrcSize > int(5e+9)):
+        bStereoLayer = False
+        if bIsPack:
+            sNameParts = osp.basename(sNewVersPath).lower().split("_")
+            if len(sNameParts) > 1 and (sNameParts[0] == "lyr") and (sNameParts[-1] in ("left", "right")):
+                bStereoLayer = True
+
+        if self.syncAtNight or (iSrcSize > int(5e+9)) or bStereoLayer:
             versionFile._setPrpty("syncAtNight", True, write=False)
             versionFile._setPrpty("syncDisabled", True, write=False)
         else:

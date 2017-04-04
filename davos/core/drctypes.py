@@ -2862,7 +2862,7 @@ class DrcPack(DrcFile):
             sMsg += u"\n    destination: ", sDstPackPath
             raise EnvironmentError(sMsg)
 
-        srcContent = readPackContent(sSrcPackPath)
+        srcContent = readPackContent(sSrcPackPath, fail=False)
         sSrcFileList = srcContent["dir_subfiles"]
         sSrcDirList = srcContent["dir_subdirs"]
 

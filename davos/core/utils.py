@@ -7,7 +7,7 @@ from fnmatch import fnmatch
 
 from pytd.gui.dialogs import promptDialog
 from pytd.util.logutils import logMsg
-from pytd.util.sysutils import importModule, inDevMode, getCaller
+from pytd.util.sysutils import importModule, toStr, inDevMode, getCaller
 from pytd.util.fsutils import pathSplitDirs, pathResolve, pathNorm, pathJoin
 from pytd.util.fsutils import jsonRead, jsonWrite, isDirStat, parseDirContent
 
@@ -211,8 +211,16 @@ def writePackContent(sPackDirPath, dirStat=None):
 
     return dirContent
 
-def readPackContent(sPackDirPath):
-    return jsonRead(mkPackFilePath(sPackDirPath))
+def readPackContent(sPackDirPath, fail=True):
+    try:
+        dirContent = jsonRead(mkPackFilePath(sPackDirPath))
+    except EnvironmentError as e:
+        if fail:
+            raise
+        logMsg(toStr(e), warning=True)
+        dirContent = parseDirContent(sPackDirPath)
+
+    return dirContent
 
 def mkPackFilePath(sPackDirPath):
     return pathJoin(sPackDirPath, "_package.json")

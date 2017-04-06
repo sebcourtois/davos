@@ -43,17 +43,16 @@ class AssetBrowserWindow(QtGui.QMainWindow, Ui_AssetBrowserWin):
             self.setStyleSheet(STYLE)
 
     def setProject(self, *args, **kwargs):
-
         try:
             return self.browserWidget.setProject(*args, **kwargs)
         except Exception, err:
-            confirmDialog(title='SORRY !'
-                        , message=toStr(err)
-                        , button=["OK"]
-                        , defaultButton="OK"
-                        , cancelButton="OK"
-                        , dismissString="OK"
-                        , icon="critical")
+            confirmDialog(title='SORRY !',
+                          message=toStr(err),
+                          button=["OK"],
+                          defaultButton="OK",
+                          cancelButton="OK",
+                          dismissString="OK",
+                          icon="critical")
 
             if not hostApp():
                 os.environ["PYTHONINSPECT"] = "1"
